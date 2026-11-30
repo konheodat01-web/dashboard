@@ -16662,7 +16662,7 @@ function wstFailRedirect301(cmdId) {
   ov.style.cssText = 'position:fixed;inset:0;z-index:100060;background:rgba(1,4,9,.65);display:flex;align-items:flex-start;justify-content:center;padding:80px 16px';
   ov.innerHTML = '<div style="background:var(--t-canvas);color:var(--t-fg);border:1px solid var(--t-border);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.45);width:460px;max-width:100%;padding:16px 18px">'
     + '<div style="font-size:15px;font-weight:700;margin-bottom:6px">⛔ Fail lệnh 301 → ' + wst301Esc(host) + '</div>'
-    + '<div style="font-size:12px;color:var(--t-fg-muted);margin-bottom:8px;line-height:1.5">Rút lệnh khỏi chuỗi 301 của <b>' + wst301Esc(wst301Host(root.url)) + '</b> (không ghi vào chuỗi / Lịch sử 301). Domain <b>' + wst301Esc(host) + '</b> về Kho domain với nhãn <b>301 Fail</b> kèm lý do.</div>'
+    + '<div style="font-size:12px;color:var(--t-fg-muted);margin-bottom:8px;line-height:1.5">Fail cả lệnh: rút lệnh khỏi chuỗi 301 của <b>' + wst301Esc(wst301Host(root.url)) + '</b>' + (cmd.rm && cmd.rm.length ? ', <b>không gỡ</b> ' + cmd.rm.length + ' web đã tick gỡ (' + wst301Esc(cmd.rm.map(r => r.h).join(', ')) + ')' : '') + ', xoá dòng lên lệnh khỏi Lịch sử 301. Domain <b>' + wst301Esc(host) + '</b> về Kho domain với nhãn <b>301 Fail</b> kèm lý do.</div>'
     + '<label style="display:block;font-size:12px;color:var(--t-fg-muted);margin-bottom:3px">Lý do fail</label>'
     + '<textarea id="wst301FailWhy" rows="3" maxlength="300" placeholder="vd: domain bị Google phạt, 301 không nhận, hosting chặn…" style="width:100%;box-sizing:border-box;padding:7px 9px;border:1px solid var(--t-border);border-radius:6px;background:var(--t-subtle);color:var(--t-fg);font:inherit;font-size:13px;resize:vertical"></textarea>'
     + '<div id="wst301FailErr" style="color:var(--t-danger);font-size:12px;min-height:16px;margin-top:4px"></div>'
@@ -16681,6 +16681,8 @@ function wstFailRedirect301(cmdId) {
     const srcMap = wst301SourceMap(site, root);
     site.redirectCommands.forEach(c => { if (!c.source) c.source = srcMap[c.id]; });
     site.redirectCommands = site.redirectCommands.filter(c => c.id !== cmdId);
+    const cTs = parseInt(String(cmd.id).slice(0, 13), 10) || 0;
+    if (site.cmdHistory) site.cmdHistory = site.cmdHistory.filter(h => !(String(h.label || '').indexOf('Lên lệnh 301 tới ' + host) === 0 && Math.abs((h.at || 0) - cTs) < 15000));
     site.fail301 = (site.fail301 || []).concat([{ dest: cmd.destUrl, why, at: Date.now(), by: typeof currentMember !== 'undefined' ? currentMember : '' }]).slice(-50);
     wstAddChangelog(root.id, 'manual_entry', 'Fail lệnh 301 tới ' + host + ': ' + why);
     saveWsTrack(_wst301ActiveSiteId);
