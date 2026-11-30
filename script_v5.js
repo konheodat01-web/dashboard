@@ -16871,9 +16871,10 @@ function wstRender301Cell(w, site) {
   if (_wstMode === 'content' || _wstMode === 'budget') return '';
   const redirectCmds = wst301Items(site, w);
   const hasActiveRedirect = redirectCmds.some(cmd => cmd.status === 'Đang 301');
-  const btnBg = hasActiveRedirect ? '#10b981' : 'var(--t-muted)';
+  const reCmd = redirectCmds.find(cmd => cmd.status === 'Đang 301' && cmd.prevDest);
+  const btnBg = reCmd ? '#d9822b' : hasActiveRedirect ? '#10b981' : 'var(--t-muted)';
   const btnColor = hasActiveRedirect ? '#ffffff' : 'var(--t-fg-muted)';
-  const btnBorder = hasActiveRedirect ? '1px solid #10b981' : '1px solid var(--t-border)';
+  const btnBorder = reCmd ? '1px solid #d9822b' : hasActiveRedirect ? '1px solid #10b981' : '1px solid var(--t-border)';
   
   let dateText = '';
   if (redirectCmds.length > 0) {
@@ -16895,7 +16896,7 @@ function wstRender301Cell(w, site) {
   
   return '<td style="padding:8px 6px;text-align:center;vertical-align:middle;width:70px;">' +
     '<div style="display:flex;justify-content:center;align-items:center;height:100%;">' +
-      '<button onclick="wstOpenRedirect301Modal(' + w.id + ')" class="btn btn-sm" style="font-size:10px;padding:2px 6px;background:' + btnBg + ' !important;color:' + btnColor + ' !important;border:' + btnBorder + ' !important;border-radius:4px;height:24px;line-height:20px;margin:0 auto;white-space:nowrap;" title="' + (hasActiveRedirect ? 'Đang chạy lệnh 301' : 'Tạo lệnh 301') + '">🔗 301' + dateText + (redirectCmds.some(c => c.warn && c.warn.length) ? ' ⚠️' : '') + '</button>' +
+      '<button onclick="wstOpenRedirect301Modal(' + w.id + ')" class="btn btn-sm" style="font-size:10px;padding:2px 6px;background:' + btnBg + ' !important;color:' + btnColor + ' !important;border:' + btnBorder + ' !important;border-radius:4px;height:24px;line-height:20px;margin:0 auto;white-space:nowrap;" title="' + wst301Esc(reCmd ? 'Đang chạy lệnh 301 lên lại sau fail: ' + wst301Host(reCmd.prevDest) + ' → ' + wst301Host(reCmd.destUrl) : hasActiveRedirect ? 'Đang chạy lệnh 301' : 'Tạo lệnh 301') + '">🔗 301' + dateText + (redirectCmds.some(c => c.warn && c.warn.length) ? ' ⚠️' : '') + '</button>' +
     '</div>' +
   '</td>';
 }
