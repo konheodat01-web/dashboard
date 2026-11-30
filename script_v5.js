@@ -4355,6 +4355,7 @@ function wstRenderBulkBar(){
         <option value="301">Copy URL 301</option>
         <option value="both">Copy cả hai</option>
         <option value="seo_kw">Copy từ khóa SEO</option>
+        <option value="url_brand">Copy URL + brand</option>
       </select>
       <button onclick="wstExecuteBulkCopy()" class="btn btn-sm btn-outline" style="font-size:11px">Thực hiện Copy</button>
     </div>
@@ -4385,11 +4386,14 @@ function wstCopySelected(mode){
       const site = getWstSite(wsId);
       lines.push(site?.mainKeyword || w.brand || '');
     }
+    else if(mode==='url_brand') lines.push((latest301?.url||w.url||'')+'\t'+(w.brand||''));
     else lines.push((w.url||'')+'\t'+(latest301?.url||''));
   });
   copyText(lines.join('\n'), null);
   if(mode==='seo_kw') {
     toast('✓ Đã copy '+lines.length+' từ khóa SEO','#27ae60',2000);
+  } else if(mode==='url_brand') {
+    toast('✓ Đã copy '+lines.length+' URL + brand','#27ae60',2000);
   } else {
     toast('✓ Đã copy '+lines.length+' URL','#27ae60',2000);
   }
