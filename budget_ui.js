@@ -11,7 +11,11 @@
     { k: 'doing', n: 'Đang thực hiện', c: '#3b82f6' },
     { k: 'fix', n: 'Đang chỉnh sửa', c: '#f59e0b' },
     { k: 'done', n: 'Done', c: '#22c55e' },
+    { k: 'cancel', n: 'Đã hủy', c: '#ef4444' },
   ];
+  const NEEDWHY = k => k === 'fix' || k === 'cancel';
+  const whyLab = k => k === 'cancel' ? 'Lý do hủy (đơn hủy không tính vào ngân sách)' : 'Lý do đang chỉnh sửa';
+  const whyErr = k => k === 'cancel' ? '⚠️ Hủy đơn thì phải nhập lý do' : '⚠️ Đang chỉnh sửa thì phải nhập lý do';
   const stStyle = k => { if (!SN[k]) return ''; const c = SN[k].c; return 'color:' + c + '!important;border:1px solid ' + c + '!important;background-color:color-mix(in srgb,' + c + ' 16%,transparent)!important'; };
   const accList = t => String(t || '').replace(/\r/g, '').split('\n').map(x => x.trim()).filter(Boolean).map(x => /^https?:\/\//i.test(x) ? x : 'https://' + x);
   const accBad = L => L.filter(x => { try { const u = new URL(x); return /\s/.test(x) || !/^https?:$/.test(u.protocol) || !/\.[a-z]{2,}$/i.test(u.hostname); } catch (e) { return true; } });
@@ -19,6 +23,7 @@
   const accHtml = o => Array.isArray(o.acc) && o.acc.length ? '<div class="bud-acc">🔗 Nghiệm thu: ' + o.acc.map(u => '<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer" title="' + esc(u) + '">' + esc(accShort(u)) + '</a>').join(' · ') + '</div>' : '';
   const SN = Object.fromEntries(STS.map(t => [t.k, t]));
   const stOf = o => SN[o.st] ? o.st : 'doing';
+  const isCancel = o => stOf(o) === 'cancel';
   const COLS = ['dom'].concat(TYPES.map(t => t.k));
   const D = { loaded: false, loading: null, orders: [], plans: {}, me: '', grp: '', batches: [], rate: 0, rateAt: 0, err: '' };
   const U = { tab: 'web', kind: 'm', key: '' };
@@ -178,12 +183,13 @@
   function compute(msArg) {
     buildIdx();
     renewed.clear();
-    D.orders.forEach(o => { if (o.renewOf) renewed.add(o.renewOf); });
+    D.orders.forEach(o => { if (o.renewOf && !isCancel(o)) renewed.add(o.renewOf); });
     const ms = new Set(msArg || months());
     const agg = new Map();
     const get = row => { if (!agg.has(row.id)) agg.set(row.id, { dom: 0, domU: 0, entity: 0, guestpost: 0, backlink: 0, blogcmt: 0, textlink: 0, total: 0, totalU: 0, tl: [], items: [] }); return agg.get(row.id); };
-    const K = { stDoing: 0, stFix: 0, spent: 0, spentU: 0, ord: 0, ordN: 0, dom: 0, domN: 0, domDiff: 0, domBatches: 0, unused: 0, unusedN: 0, unusedU: 0, tlSoon: 0, tlExpired: 0, noRow: 0, otherAcct: 0 };
+    const K = { stDoing: 0, stFix: 0, spent: 0, spentU: 0, ord: 0, ordN: 0, dom: 0, domN: 0, domDiff: 0, domBatches: 0, unused: 0, unusedN: 0, unusedU: 0, tlSoon: 0, tlExpired: 0, noRow: 0, otherAcct: 0, canN: 0, canV: 0 };
     D.orders.forEach(o => {
+      if (isCancel(o)) { if (ms.has(o.date.slice(0, 7))) { K.canN++; K.canV += o.vnd; } return; }
       const row = orderRow(o);
       if (stOf(o) === 'doing') K.stDoing++;
       if (stOf(o) === 'fix') K.stFix++;
@@ -306,6 +312,9 @@ select.bud-st option,select.f[data-k="st"] option{color:var(--t-fg);background:v
 select.f[data-k="st"]{font-weight:700}
 .bud-chips button[data-sf] i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:0}
 .bud-acc{font-size:11.5px;margin-top:3px;word-break:break-all}
+tr.bud-can>td{opacity:.55}
+tr.bud-can>td:nth-child(4){opacity:1}
+tr.bud-can>td.r{text-decoration:line-through}
 .bud-code{display:inline-block;font-size:11px;font-weight:700;padding:0 6px;border-radius:6px;border:1px solid var(--t-border);background:var(--t-subtle);color:var(--t-fg-muted);white-space:nowrap}
 .bud-rv{width:100%;border-collapse:collapse;font-size:12.5px}
 .bud-rv th{text-align:left;font-size:11.5px;color:var(--t-fg-muted);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--t-border)}
@@ -457,7 +466,7 @@ select.f[data-k="st"]{font-weight:700}
       + '<div class="bud-strip">'
       + '<div class="k"><div class="l">Đã chi ' + pLabel() + '</div><b>' + fv(K.spent) + '</b> <span class="bud-m">≈ ' + fu(K.spentU) + '</span></div>'
       + planBox + dom
-      + '<div class="k cl" data-bud-a="list"><div class="l">Đơn dịch vụ</div><b>' + fv(K.ord) + '</b> <span class="bud-m">' + K.ordN + ' đơn</span></div>'
+      + '<div class="k cl" data-bud-a="list"><div class="l">Đơn dịch vụ</div><b>' + fv(K.ord) + '</b> <span class="bud-m">' + K.ordN + ' đơn' + (K.canN ? ' · ' + K.canN + ' đã hủy (không tính)' : '') + '</span></div>'
       + (K.stFix || K.stDoing ? '<div class="k cl" data-bud-a="st"><div class="l">Đơn chưa xong (mọi kỳ)</div><b style="color:var(--t-accent)">' + K.stDoing + '</b> <span class="bud-m">đang thực hiện</span>' + (K.stFix ? ' · <b style="color:var(--t-warn)">' + K.stFix + '</b> <span class="bud-m">đang chỉnh sửa</span>' : '') + '</div>' : '')
       + tl + warn + '</div>';
   }
@@ -602,8 +611,8 @@ select.f[data-k="st"]{font-weight:700}
           const s = tlState(o);
           exp = dm(o.from) + ' → ' + dm(o.to) + '<span class="bud-u" style="color:' + (s.k === 'expired' ? 'var(--t-danger)' : s.k === 'soon' ? 'var(--t-warn)' : 'var(--t-fg-subtle)') + '">' + (s.k === 'renewed' ? 'đã gia hạn' : s.k === 'expired' ? 'đã hết hạn ' + s.d + ' ngày' : 'còn ' + s.d + ' ngày') + '</span>';
         }
-        const act = actions === false ? '' : '<button class="bud-btn xs" data-bud-edit="' + o.id + '" title="Sửa đơn">✎</button> <button class="bud-btn xs" data-bud-del="' + o.id + '" title="Xoá đơn">🗑</button>' + (o.type === 'textlink' && !isRenewed(o) ? ' <button class="bud-btn xs pri" data-bud-renew="' + o.id + '" title="Gia hạn: tạo đơn mới nối với đơn này">↻ Gia hạn</button>' : '');
-        return '<tr><td>' + dm(o.date) + '<span class="bud-u">' + o.date.slice(0, 4) + '</span></td><td><span class="bud-tag bud-t-' + T.c + '">' + T.n + '</span>' + (o.renewOf ? '<span class="bud-u">gia hạn</span>' : '') + (o.split ? '<span class="bud-u" title="' + esc('Tách đều từ đơn ' + fv(o.split.tv) + ' ≈ ' + fu(o.split.tu) + ' cho ' + o.split.n + ' web') + '">tách ' + o.split.i + '/' + o.split.n + ' · đơn ' + fv(o.split.tv) + '</span>' : '') + '</td><td style="word-break:break-word">' + (o.code ? '<span class="bud-code" title="Mã đơn">#' + esc(o.code) + '</span> ' : '') + (o.ncc ? '<b>' + esc(o.ncc) + '</b>' : '<span class="bud-m">(chưa ghi đối tác)</span>') + (o.note ? ' · ' + esc(o.note) : '') + ' <span class="bud-m bud-s">· ' + esc(orderWsText(o)) + '</span>' + accHtml(o) + '</td><td>' + stCell(o) + '</td><td>' + exp + '</td><td class="r">' + fv(o.vnd) + '<span class="bud-u">' + fu(o.usdt) + ' · tỷ giá ' + Math.round(o.rate).toLocaleString('vi-VN') + '</span></td><td style="white-space:nowrap">' + act + '</td></tr>';
+        const act = actions === false ? '' : '<button class="bud-btn xs" data-bud-edit="' + o.id + '" title="Sửa đơn">✎</button> <button class="bud-btn xs" data-bud-del="' + o.id + '" title="Xoá đơn">🗑</button>' + (o.type === 'textlink' && !isRenewed(o) && !isCancel(o) ? ' <button class="bud-btn xs pri" data-bud-renew="' + o.id + '" title="Gia hạn: tạo đơn mới nối với đơn này">↻ Gia hạn</button>' : '');
+        return '<tr' + (isCancel(o) ? ' class="bud-can"' : '') + '><td>' + dm(o.date) + '<span class="bud-u">' + o.date.slice(0, 4) + '</span></td><td><span class="bud-tag bud-t-' + T.c + '">' + T.n + '</span>' + (o.renewOf ? '<span class="bud-u">gia hạn</span>' : '') + (o.split ? '<span class="bud-u" title="' + esc('Tách đều từ đơn ' + fv(o.split.tv) + ' ≈ ' + fu(o.split.tu) + ' cho ' + o.split.n + ' web') + '">tách ' + o.split.i + '/' + o.split.n + ' · đơn ' + fv(o.split.tv) + '</span>' : '') + '</td><td style="word-break:break-word">' + (o.code ? '<span class="bud-code" title="Mã đơn">#' + esc(o.code) + '</span> ' : '') + (o.ncc ? '<b>' + esc(o.ncc) + '</b>' : '<span class="bud-m">(chưa ghi đối tác)</span>') + (o.note ? ' · ' + esc(o.note) : '') + ' <span class="bud-m bud-s">· ' + esc(orderWsText(o)) + '</span>' + accHtml(o) + '</td><td>' + stCell(o) + '</td><td>' + exp + '</td><td class="r">' + fv(o.vnd) + '<span class="bud-u">' + fu(o.usdt) + ' · tỷ giá ' + Math.round(o.rate).toLocaleString('vi-VN') + '</span></td><td style="white-space:nowrap">' + act + '</td></tr>';
       }).join('') + '</tbody></table>';
   }
 
@@ -615,12 +624,12 @@ select.f[data-k="st"]{font-weight:700}
       if (!o) return;
       const v = sel.value;
       let why = '';
-      if (v === 'fix') { why = await askWhy(o, o.stWhy); if (why == null) { sel.value = stOf(o); return; } }
+      if (NEEDWHY(v)) { why = await askWhy(o, v === stOf(o) ? o.stWhy : '', v); if (why == null) { sel.value = stOf(o); sel.style.cssText = stStyle(stOf(o)); return; } }
       sel.disabled = true;
       try {
         const r = await api('/api/budget/order-st', { id: o.id, st: v, why });
         Object.assign(o, r.order);
-        if (v !== 'fix') delete o.stWhy;
+        if (!NEEDWHY(v)) delete o.stWhy;
         say('✓ ' + TN[o.type].n + (o.ncc ? ' · ' + o.ncc : '') + ' → ' + SN[v].n);
         changed();
         if (after) after();
@@ -646,11 +655,12 @@ select.f[data-k="st"]{font-weight:700}
   function stCell(o) {
     const S0 = SN[stOf(o)];
     return '<select class="bud-st" data-bud-st="' + o.id + '" style="' + stStyle(S0.k) + '">' + STS.map(t => '<option value="' + t.k + '"' + (t.k === S0.k ? ' selected' : '') + '>' + t.n + '</option>').join('') + '</select>'
-      + (S0.k === 'fix' && o.stWhy ? '<span class="bud-u" style="color:var(--t-warn);white-space:normal" title="' + esc(o.stWhy) + '">✎ ' + esc(o.stWhy) + '</span>' : '');
+      + (NEEDWHY(S0.k) && o.stWhy ? '<span class="bud-u" style="color:' + (S0.k === 'cancel' ? 'var(--t-danger)' : 'var(--t-warn)') + ';white-space:normal" title="' + esc(o.stWhy) + '">' + (S0.k === 'cancel' ? '✕ ' : '✎ ') + esc(o.stWhy) + '</span>' : '');
   }
-  function askWhy(o, cur) {
+  function askWhy(o, cur, k) {
     return new Promise(res => {
-      const d = ov('budWhyOv', 440, '<h3>Đang chỉnh sửa — lý do</h3><div class="bud-m bud-s">' + esc(TN[o.type].n + (o.ncc ? ' · ' + o.ncc : '') + ' · ' + fv(o.vnd) + ' · ' + dmy(o.date)) + '</div><label class="f">Lý do cần chỉnh sửa</label><textarea class="f" data-k="why" rows="3" maxlength="500" placeholder="vd: link sai anchor, bài chưa index, đối tác gửi sai web…">' + esc(cur || '') + '</textarea><div class="err" data-k="err"></div><div class="end"><button class="bud-btn" data-x="no">Hủy</button><button class="bud-btn pri" data-x="ok">Lưu</button></div>');
+      const cx = k === 'cancel';
+      const d = ov('budWhyOv', 440, '<h3>' + (cx ? 'Hủy đơn — lý do' : 'Đang chỉnh sửa — lý do') + '</h3><div class="bud-m bud-s">' + esc(TN[o.type].n + (o.ncc ? ' · ' + o.ncc : '') + ' · ' + fv(o.vnd) + ' · ' + dmy(o.date)) + '</div><label class="f">' + (cx ? 'Lý do hủy — đơn hủy không tính vào ngân sách' : 'Lý do cần chỉnh sửa') + '</label><textarea class="f" data-k="why" rows="3" maxlength="500" placeholder="' + (cx ? 'vd: đặt trùng, đối tác không làm, đổi kế hoạch…' : 'vd: link sai anchor, bài chưa index, đối tác gửi sai web…') + '">' + esc(cur || '') + '</textarea><div class="err" data-k="err"></div><div class="end"><button class="bud-btn" data-x="no">Hủy</button><button class="bud-btn pri" data-x="ok">Lưu</button></div>');
       d.style.zIndex = 100040;
       const ta = d.querySelector('[data-k="why"]');
       let done = false;
@@ -1237,13 +1247,13 @@ select.f[data-k="st"]{font-weight:700}
       + rows.map(r => '<tr><td class="bud-m">' + r[0] + '</td><td class="bud-m" style="word-break:break-word">' + r[1] + '</td><td' + ed(r[3]) + ' style="word-break:break-word">' + r[2] + edTag(r[3]) + '</td></tr>').join('')
       + '</tbody></table>'
       + '<div class="g2" style="margin-top:6px"><div><label class="f">Trạng thái đơn (tự chọn, không lấy từ đơn đề xuất)</label><select class="f" data-k="st">' + (st0 ? '' : '<option value="">— chọn trạng thái —</option>') + STS.map(t => '<option value="' + t.k + '"' + (t.k === st0 ? ' selected' : '') + '>' + t.n + '</option>').join('') + '</select></div>'
-      + '<div data-k="whybox" style="' + (st0 === 'fix' ? '' : 'display:none') + '"><label class="f">Lý do đang chỉnh sửa</label><input class="f" data-k="stWhy" maxlength="500" value="' + esc(b.stWhy || '') + '"></div></div>'
+      + '<div data-k="whybox" style="' + (NEEDWHY(st0) ? '' : 'display:none') + '"><label class="f" data-k="whylab">' + whyLab(st0) + '</label><input class="f" data-k="stWhy" maxlength="500" value="' + esc(b.stWhy || '') + '"></div></div>'
       + '<div class="err" data-k="err"></div>'
       + '<div class="end"><button class="bud-btn" data-x="no">Hủy</button><button class="bud-btn" data-x="edit">' + (a.fromForm ? '← Quay lại sửa' : '✎ Sửa chi tiết') + '</button><button class="bud-btn pri" data-x="ok"' + (issues.length ? ' disabled title="Sửa các lỗi ở trên trước"' : '') + '>✓ Import ' + list.length + ' đơn</button></div>');
     const q = k => o.querySelector('[data-k="' + k + '"]');
-    const paintSt = () => { q('st').style.cssText = stStyle(q('st').value); q('whybox').style.display = q('st').value === 'fix' ? '' : 'none'; };
+    const paintSt = () => { q('st').style.cssText = stStyle(q('st').value); q('whybox').style.display = NEEDWHY(q('st').value) ? '' : 'none'; q('whylab').textContent = whyLab(q('st').value); };
     paintSt();
-    q('st').onchange = () => { paintSt(); if (q('st').value === 'fix') q('stWhy').focus(); };
+    q('st').onchange = () => { paintSt(); if (NEEDWHY(q('st').value)) q('stWhy').focus(); };
     o.querySelector('[data-x="no"]').onclick = () => { o.remove(); if (a.cancel) a.cancel(); };
     o.querySelector('[data-x="edit"]').onclick = () => { o.remove(); a.edit(q('st').value, q('stWhy').value.trim()); };
     o.querySelector('[data-x="ok"]').onclick = async () => {
@@ -1252,9 +1262,9 @@ select.f[data-k="st"]{font-weight:700}
       if (issues.length) return;
       const st = q('st').value, why = q('stWhy').value.trim();
       if (!st) { err.textContent = '⚠️ Chưa chọn trạng thái đơn'; q('st').style.borderColor = 'var(--t-danger)'; q('st').focus(); return; }
-      if (st === 'fix' && !why) { err.textContent = '⚠️ Đang chỉnh sửa thì phải nhập lý do'; q('stWhy').focus(); return; }
+      if (NEEDWHY(st) && !why) { err.textContent = whyErr(st); q('stWhy').focus(); return; }
       const manF = Object.keys(chg).filter(k => chg[k]).map(k => k === 'web' ? 'wids' : k);
-      const L = list.map(x => Object.assign({}, x, { st, stWhy: st === 'fix' ? why : '', qh: { src: qhSnap(pre), man: manF, log: [] } }));
+      const L = list.map(x => Object.assign({}, x, { st, stWhy: NEEDWHY(st) ? why : '', qh: { src: qhSnap(pre), man: manF, log: [] } }));
       const btn = o.querySelector('[data-x="ok"]');
       btn.disabled = true;
       try {
@@ -1328,7 +1338,7 @@ select.f[data-k="st"]{font-weight:700}
         + '<div class="g2" data-k="tlbox" style="' + (type === 'textlink' ? '' : 'display:none') + '"><div><label class="f">Từ ngày</label><input type="date" class="f" data-k="from" value="' + esc(base.from || today()) + '"></div><div><label class="f">Đến ngày (hết hạn)</label><input type="date" class="f" data-k="to" value="' + esc(base.to || addDays(today(), 30)) + '"></div></div>'
         + '<div class="g2"><div><label class="f">Đối tác</label><div class="bud-ac"><input class="f" data-k="ncc" maxlength="120" autocomplete="off" placeholder="gõ vài chữ là gợi ý tên đã dùng" value="' + esc(base.ncc || '') + '"><div class="bud-ac-pop" data-k="nccpop" style="display:none"></div></div></div>'
         + '<div><label class="f">Trạng thái đơn</label><select class="f" data-k="st">' + (st0 ? '' : '<option value="">— chọn trạng thái —</option>') + STS.map(t => '<option value="' + t.k + '"' + (t.k === st0 ? ' selected' : '') + '>' + t.n + '</option>').join('') + '</select></div></div>'
-        + '<div data-k="whybox" style="' + (st0 === 'fix' ? '' : 'display:none') + '"><label class="f">Lý do đang chỉnh sửa</label><input class="f" data-k="stWhy" maxlength="500" placeholder="vd: link sai anchor, bài chưa index…" value="' + esc(old && old.stWhy || pre && pre.stWhy || '') + '"></div>'
+        + '<div data-k="whybox" style="' + (NEEDWHY(st0) ? '' : 'display:none') + '"><label class="f" data-k="whylab">' + whyLab(st0) + '</label><input class="f" data-k="stWhy" maxlength="500" placeholder="vd: link sai anchor, đặt trùng đơn…" value="' + esc(old && old.stWhy || pre && pre.stWhy || '') + '"></div>'
         + '<div class="g2" style="grid-template-columns:1fr 2.6fr"><div><label class="f">Mã đơn</label><input class="f" data-k="code" maxlength="60" placeholder="vd: 101, DH-2611…" value="' + esc(!ren && base.code || '') + '"></div>'
         + '<div><label class="f">Ghi chú / nội dung đơn</label><input class="f" data-k="note" maxlength="500" placeholder="vd: 120 entity, 3 bài DR40…" value="' + esc(base.note || '') + '"></div></div>'
         + '<label class="f">Link nghiệm thu (mỗi dòng 1 link)</label><textarea class="f" data-k="acc" rows="2" placeholder="vd: https://baoX.com/bai-viet-da-dang · link sheet báo cáo entity" style="font-family:inherit;resize:vertical">' + esc(!ren && old && Array.isArray(old.acc) ? old.acc.join('\n') : pre && pre.acc.length ? pre.acc.join('\n') : '') + '</textarea>'
@@ -1342,7 +1352,7 @@ select.f[data-k="st"]{font-weight:700}
       q('type').onchange = () => { q('tlbox').style.display = q('type').value === 'textlink' ? '' : 'none'; q('type').style.borderColor = ''; };
       const stPaint = () => { q('st').style.cssText = stStyle(q('st').value); };
       stPaint();
-      q('st').onchange = () => { stPaint(); q('whybox').style.display = q('st').value === 'fix' ? '' : 'none'; if (q('st').value === 'fix') q('stWhy').focus(); };
+      q('st').onchange = () => { stPaint(); q('whybox').style.display = NEEDWHY(q('st').value) ? '' : 'none'; q('whylab').textContent = whyLab(q('st').value); if (NEEDWHY(q('st').value)) q('stWhy').focus(); };
       q('acc').oninput = () => { q('acc').style.borderColor = ''; };
       bindSuggest(q('ncc'), q('nccpop'));
       const pastChk = () => { q('past').style.display = q('date').value && q('date').value < today() && !(R.man.vnd && R.man.usdt) ? '' : 'none'; };
@@ -1393,16 +1403,16 @@ select.f[data-k="st"]{font-weight:700}
         if (R.seq && !R.rate) { errBox.textContent = 'Đang lấy tỷ giá, đợi 1 giây rồi bấm Lưu lại'; return; }
         const wid = Number(q('wid').value);
         const w = websites.find(x => x.id === wid);
-        const body = { id: old ? old.id : 0, type: ren ? 'textlink' : q('type').value, date: q('date').value, wid, wurl: w ? w.url : (base.wurl || ''), vnd: R.vnd, usdt: R.usdt, rate: R.rate, cur: R.cur, note: q('note').value.trim(), code: q('code').value.trim(), ncc: q('ncc').value.trim(), st: q('st').value, stWhy: q('st').value === 'fix' ? q('stWhy').value.trim() : '', acc: accList(q('acc').value) };
+        const body = { id: old ? old.id : 0, type: ren ? 'textlink' : q('type').value, date: q('date').value, wid, wurl: w ? w.url : (base.wurl || ''), vnd: R.vnd, usdt: R.usdt, rate: R.rate, cur: R.cur, note: q('note').value.trim(), code: q('code').value.trim(), ncc: q('ncc').value.trim(), st: q('st').value, stWhy: NEEDWHY(q('st').value) ? q('stWhy').value.trim() : '', acc: accList(q('acc').value) };
         if (!body.type) { errBox.textContent = '⚠️ Chưa chọn loại dịch vụ — không tạo được đơn'; q('type').style.borderColor = 'var(--t-danger)'; q('type').focus(); return; }
         if (!body.st && !pre) { errBox.textContent = '⚠️ Chưa chọn trạng thái đơn'; q('st').style.borderColor = 'var(--t-danger)'; q('st').focus(); return; }
         if (pre) body.ref = pre.ref;
-        if (body.st === 'fix' && !body.stWhy && !pre) { errBox.textContent = '⚠️ Đang chỉnh sửa thì phải nhập lý do'; q('stWhy').focus(); return; }
+        if (NEEDWHY(body.st) && !body.stWhy && !pre) { errBox.textContent = whyErr(body.st); q('stWhy').focus(); return; }
         const toReview = list => {
           o.style.display = 'none';
           qhReview({
             pre, list, fromForm: true,
-            edit: (st, why) => { o.style.display = ''; q('st').value = st; q('st').onchange(); q('stWhy').value = why; q('whybox').style.display = st === 'fix' ? '' : 'none'; },
+            edit: (st, why) => { o.style.display = ''; q('st').value = st; q('st').onchange(); q('stWhy').value = why; q('whybox').style.display = NEEDWHY(st) ? '' : 'none'; },
             cancel: () => o.remove(),
             done: () => { o.remove(); if (ctx.after) ctx.after(); }
           });
@@ -1485,8 +1495,9 @@ select.f[data-k="st"]{font-weight:700}
           && (!noRow || !orderRow(x))
           && toks.every(k => fold([x.code, x.ncc, x.note, x.stWhy, (x.acc || []).join(' '), orderWsText(x), (orderRow(x) || {}).brand, TN[x.type].n].join(' ')).includes(k)))
           .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
-        const sum = list.reduce((s, x) => s + x.vnd, 0);
-        box.innerHTML = '<h3>📃 Danh sách đơn — ' + (all ? 'mọi kỳ' : pLabel()) + ' <span class="bud-m bud-s" style="font-weight:400">' + list.length + ' đơn · ' + fv(sum) + '</span></h3>'
+        const live = list.filter(x => !isCancel(x)), nCan = list.length - live.length;
+        const sum = live.reduce((s, x) => s + x.vnd, 0);
+        box.innerHTML = '<h3>📃 Danh sách đơn — ' + (all ? 'mọi kỳ' : pLabel()) + ' <span class="bud-m bud-s" style="font-weight:400">' + live.length + ' đơn · ' + fv(sum) + (nCan ? ' · ' + nCan + ' đơn đã hủy (không tính)' : '') + '</span></h3>'
           + '<div class="row" style="margin-bottom:4px"><input class="f" data-k="q" placeholder="🔍 Tìm đối tác / ghi chú / web / brand" value="' + esc(qtxt) + '" style="width:240px;padding:5px 8px;border:1px solid var(--t-border);border-radius:6px;background:var(--t-subtle);color:var(--t-fg)">'
           + '<label class="bud-s"><input type="checkbox" data-k="all"' + (all ? ' checked' : '') + '> mọi kỳ</label>'
           + '<label class="bud-s"><input type="checkbox" data-k="tl"' + (tlOnly ? ' checked' : '') + '> chỉ text link sắp / đã hết hạn</label>'
@@ -1661,8 +1672,8 @@ select.f[data-k="st"]{font-weight:700}
 
   function svc(wid) {
     renewed.clear();
-    D.orders.forEach(o => { if (o.renewOf) renewed.add(o.renewOf); });
-    return D.orders.filter(o => o.wid === wid && (o.type !== 'textlink' || tlState(o).k === 'ok' || tlState(o).k === 'soon'));
+    D.orders.forEach(o => { if (o.renewOf && !isCancel(o)) renewed.add(o.renewOf); });
+    return D.orders.filter(o => o.wid === wid && !isCancel(o) && (o.type !== 'textlink' || tlState(o).k === 'ok' || tlState(o).k === 'soon'));
   }
   function svcTitle(list) {
     return list.map(o => TN[o.type].n + ' ' + dm(o.date) + ' · ' + fv(o.vnd) + (o.type === 'textlink' ? ' · hết hạn ' + dm(o.to) : '') + (o.note ? ' · ' + o.note : '')).join('\n');
