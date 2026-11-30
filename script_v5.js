@@ -16340,7 +16340,7 @@ function wst301OpenTemplate(cCreated, view) {
       <button class="btn btn-outline btn-sm" onclick="document.getElementById('wst301TplOverlay').remove()">Đóng</button>
       ${tpl && !d.empty && view ? '<span style="color:var(--t-fg-muted);font-size:12px;align-self:center;margin-right:auto">👁 Lệnh 301 tới <b>' + d.C + '</b> · ' + (view.status || '') + (view.createdAt ? ' · ' + view.createdAt : '') + '</span>' : ''}
       ${tpl && !d.empty && cCreated && !view ? '<span style="color:#3fb950;font-size:12px;align-self:center;margin-right:auto">✓ Đã tạo lệnh 301 tới ' + d.C + '</span>' : ''}
-      ${tpl && !d.empty ? (cCreated ? '' : '<button class="btn btn-sm" id="wst301TplCreate" style="background:#238636;color:#fff;border:none" title="Lên lệnh 301 tới C (đưa vào hàng chờ Đang 301), kèm gỡ trỏ nếu có chọn">Lên lệnh</button>') + '<button class="btn btn-sm" id="wst301TplCopy" style="background:#1f6feb;color:#fff;border:none">📋 Copy</button>' : ''}
+      ${tpl && !d.empty ? (cCreated ? '' : '<button class="btn btn-sm" id="wst301TplCreate" style="background:#238636;color:#fff;border:none" title="Lên lệnh 301 tới C (đưa vào hàng chờ Đang 301), kèm gỡ trỏ nếu có chọn">Lên lệnh</button>') + (view && view.prevDest ? '<button class="btn btn-sm" id="wst301ChgCopy" style="background:#d9822b !important;color:#fff !important;border:1px solid #d9822b !important;white-space:nowrap" title="' + wst301Esc('Copy: Đã đổi ' + wst301Host(view.prevDest) + ' >>> ' + wst301Host(view.destUrl)) + '">📋 Copy thay đổi</button>' : '') + '<button class="btn btn-sm" id="wst301TplCopy" style="background:#1f6feb;color:#fff;border:none">📋 Copy</button>' : ''}
     </div></div>`;
   document.body.appendChild(ov);
   if (!tpl || d.empty) return;
@@ -16393,14 +16393,18 @@ function wst301OpenTemplate(cCreated, view) {
     const site = getWstSite(_wst301ActiveSiteId);
     const before = ((site && site.redirectCommands) || []).length;
     const rm = d.rmList.filter(k => _wst301Sel.rm[k.h] !== undefined).map(k => Object.assign({ h: k.h, id: k.id, reason: String(_wst301Sel.rm[k.h] || '').trim() || WST_301_RM }, k.root ? { root: true } : {}));
-    wstCreateRedirect301(true, { rm, srcPick: curSrc(), bot: byId('wst301TplBot').value, vi: byId('wst301TplVi').value });
+    const ex0 = { rm, srcPick: curSrc(), bot: byId('wst301TplBot').value, vi: byId('wst301TplVi').value };
+    if (_wst301Retry && wst301Key(_wst301Retry.dest) === wst301Key(d.C)) ex0.prevDest = _wst301Retry.entry.dest;
+    wstCreateRedirect301(true, ex0);
     if (((site && site.redirectCommands) || []).length > before) {
       const re = _wst301Retry;
       _wst301Retry = null;
       const made = site.redirectCommands[site.redirectCommands.length - 1];
-      if (re && made && wst301Key(made.destUrl) === wst301Key(re.dest)) { re.entry.next = { dest: made.destUrl, at: Date.now(), cmd: made.id }; saveWsTrack(_wst301ActiveSiteId); wstRenderRedirect301Table(); }
+      const isRe = !!(re && made && wst301Key(made.destUrl) === wst301Key(re.dest));
+      if (isRe) { re.entry.next = { dest: made.destUrl, at: Date.now(), cmd: made.id }; saveWsTrack(_wst301ActiveSiteId); wstRenderRedirect301Table(); }
       toast('✓ Đã lên lệnh 301 tới ' + d.C + ' (Đang 301)' + (rm.length ? ' + gỡ ' + rm.length + ' web' : ''), '#27ae60');
       byId('wst301TplOverlay').remove();
+      if (isRe) wst301ViewCmd(made.id);
     }
   };
   byId('wst301TplCopy').onclick = () => {
@@ -16409,6 +16413,16 @@ function wst301OpenTemplate(cCreated, view) {
   if (view) {
     if (view.bot !== undefined) byId('wst301TplBot').value = view.bot;
     if (view.vi !== undefined) byId('wst301TplVi').value = view.vi;
+  }
+  const chgBtn = byId('wst301ChgCopy');
+  if (chgBtn && view && view.prevDest) {
+    const chg = 'Đã đổi ' + wst301Host(view.prevDest) + ' >>> ' + wst301Host(view.destUrl);
+    const line = document.createElement('div');
+    line.id = 'wst301ChgLine';
+    line.style.cssText = 'margin-top:8px;padding:6px 10px;border:1px dashed #d9822b;border-radius:6px;font-size:13px;color:#f2a154';
+    line.textContent = chg;
+    byId('wst301TplText').after(line);
+    chgBtn.onclick = () => { navigator.clipboard.writeText(chg).then(() => toast('✓ Đã copy: ' + chg, '#27ae60')); };
   }
   paint();
 }
@@ -16499,7 +16513,7 @@ function wstRenderRedirect301Table() {
       '<td style="padding:10px;">' + (cmd.createdAt || '—') + (cmd.derived ? '<div style="font-size:10px;color:var(--t-fg-muted);margin-top:2px" title="Web 301 thêm ở Link quan trọng (nút + 301)">từ Link quan trọng</div>' : '') + '</td>' +
       '<td style="padding:10px;word-break:break-all;">' + siteUrlGoc + '</td>' +
       '<td style="padding:10px;word-break:break-all;">' + String(srcMap[cmd.id] || '—').replace(/^https?:\/\//, '').replace(/\/$/, '') + '</td>' +
-      '<td style="padding:10px;word-break:break-all;"><a href="' + cmd.destUrl + '" target="_blank" style="color:var(--blue);text-decoration:none;">' + cmd.destUrl + '</a>' + (window.BUD ? BUD.iconHost(cmd.destUrl) : '') + warnIcon + (rmNames && !isRunning ? '<div style="font-size:10px;color:var(--t-fg-muted);margin-top:2px">đã gỡ: ' + rmNames + '</div>' : '') + '</td>' +
+      '<td style="padding:10px;word-break:break-all;"><a href="' + cmd.destUrl + '" target="_blank" style="color:var(--blue);text-decoration:none;">' + cmd.destUrl + '</a>' + (window.BUD ? BUD.iconHost(cmd.destUrl) : '') + warnIcon + (cmd.prevDest ? '<div style="font-size:10px;color:#f2a154;margin-top:2px" title="Lên lại sau khi lệnh tới ' + wst301Esc(wst301Host(cmd.prevDest)) + ' bị fail">↻ thay cho ' + wst301Esc(wst301Host(cmd.prevDest)) + '</div>' : '') + (rmNames && !isRunning ? '<div style="font-size:10px;color:var(--t-fg-muted);margin-top:2px">đã gỡ: ' + rmNames + '</div>' : '') + '</td>' +
       '<td style="padding:10px;text-align:center;">' +
         '<span style="padding:3px 8px;border-radius:12px;font-size:10px;font-weight:700;background:' + statusBg + ';color:' + statusColor + ';">' +
           (goingOff ? 'Đang gỡ lệnh' : cmd.status) +
@@ -16572,6 +16586,7 @@ function wstCreateRedirect301(noTpl, extra) {
   if (srcPick) newCmd.srcPick = srcPick;
   if (extra && extra.bot !== undefined) newCmd.bot = extra.bot;
   if (extra && extra.vi !== undefined) newCmd.vi = extra.vi;
+  if (extra && extra.prevDest) newCmd.prevDest = extra.prevDest;
   if (rm.length) newCmd.rm = rm.map(r => Object.assign({ h: r.h, id: r.id, reason: String(r.reason || '').trim() || WST_301_RM }, r === rmRoot ? { root: true } : {}));
   if (warn.length) newCmd.warn = warn;
 
@@ -16704,7 +16719,7 @@ function wst301NewCmd(entry, dest) {
     return false;
   }
   const before = (site.redirectCommands || []).length;
-  const ex = { rm, srcPick: srcOk };
+  const ex = { rm, srcPick: srcOk, prevDest: entry.dest };
   if (entry.bot !== undefined) ex.bot = entry.bot;
   if (entry.vi !== undefined) ex.vi = entry.vi;
   wstCreateRedirect301(true, ex);
