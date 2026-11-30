@@ -51,7 +51,13 @@
     const tip = 'Trạng thái tự động theo chuỗi 301 ở Theo dõi web, không đổi tay được\n' + hs.map(h => (h ? h + '.' : '') + it.d + ': ' + (sysName(it, h) || 'chưa dùng')).join('\n');
     return `<div class="dh-auto" data-auto="${esc(it.stt)}" title="${esc(tip)}" style="line-height:1.35"><span style="${selCss('stt', it.stt)};display:inline-block;cursor:default;white-space:nowrap">🔒 ${esc(it.stt)}</span><div style="font-size:11px;color:var(--t-fg-muted);white-space:nowrap">${esc(line)}</div></div>`;
   }
-  const sttCell = (it, s) => s == null ? (autoBadge(it) || sysBadge(it, '') || tagSel('stt', it)) : (sysBadge(it, s) || autoBadge(it) || tagSel('stt', it));
+  const f301Note = (it, s) => {
+    const L = (Array.isArray(it.f301) ? it.f301 : []).filter(x => s == null || x.h === (s ? s + '.' + it.d : it.d));
+    if (!L.length) return '';
+    const x = L[L.length - 1];
+    return `<div class="dh-f301" title="${esc(L.map(y => `${y.h} · ${y.why} · ${y.b || y.r || ''} · ${new Date(y.at).toLocaleString('vi-VN')}${y.by ? ' · ' + y.by : ''}`).join('\n'))}" style="font-size:11px;color:var(--t-danger);margin-top:2px;white-space:normal;line-height:1.3">⛔ 301 fail ${esc(x.h)}: ${esc(x.why)}${L.length > 1 ? ' (+' + (L.length - 1) + ')' : ''}</div>`;
+  };
+  const sttCell = (it, s) => (s == null ? (autoBadge(it) || sysBadge(it, '') || tagSel('stt', it)) : (sysBadge(it, s) || autoBadge(it) || tagSel('stt', it))) + f301Note(it, s);
   const hostOf = k => { const j = k.indexOf('|'); const s = k.slice(j + 1); return (s ? s + '.' : '') + k.slice(0, j); };
   const subPicked = () => [...S.ssel].filter(k => !k.endsWith('|'));
   const rootsPicked = () => [...new Set([...S.ssel].map(k => k.slice(0, k.indexOf('|'))))];

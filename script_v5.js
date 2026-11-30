@@ -16497,10 +16497,11 @@ function wstRenderRedirect301Table() {
         (rmNames && isRunning ? '<div style="font-size:10px;color:#f2a154;margin-top:3px">Đang gỡ lệnh: ' + rmNames + '</div>' : '') +
       '</td>' +
       '<td style="padding:10px;text-align:center;white-space:nowrap;">' +
-        '<button class="btn btn-sm wst301-view" style="background:rgba(31,111,235,0.15) !important;color:var(--t-accent) !important;border:1px solid rgba(31,111,235,0.45) !important;margin-right:5px;font-size:10px;padding:2px 6px;" title="Xem lại mẫu 301 của lệnh này (Copy được)" onclick="wst301ViewCmd(\'' + cmd.id + '\')">👁 Xem lệnh</button>' +
-        (cmd.derived ? '<span style="color:var(--t-fg-muted)" title="Sửa/xoá ở Link quan trọng">—</span>' :
-        (isRunning ? '<button class="btn btn-sm" style="background:#238636 !important;color:#fff !important;border-color:#2ea44f !important;margin-right:5px;font-size:10px;padding:2px 6px;" onclick="wstCompleteRedirect301(\'' + cmd.id + '\')">Hoàn thành</button>' : '') +
-        '<button class="btn btn-sm" style="background:rgba(248,81,73,0.15) !important;color:var(--t-danger) !important;border:1px solid rgba(248,81,73,0.4) !important;font-size:10px;padding:2px 6px;" onclick="wstCancelRedirect301(\'' + cmd.id + '\')">Hủy lệnh</button>') +
+        wst301Ic('wst301-view', 'rgba(31,111,235,0.15)', 'var(--t-accent)', 'rgba(31,111,235,0.45)', 'Xem lệnh — xem lại mẫu 301 của lệnh này (copy được)', 'wst301ViewCmd', cmd.id, '👁') +
+        (cmd.derived ? '<span style="color:var(--t-fg-muted);display:inline-block;width:26px" title="Web 301 thêm ở Link quan trọng — sửa/xoá ở đó">—</span>' :
+        (isRunning ? wst301Ic('wst301-ok', 'rgba(35,134,54,0.18)', '#3fb950', 'rgba(46,164,79,0.55)', 'Hoàn thành — 301 chạy được, ghi domain đích vào chuỗi 301 của web', 'wstCompleteRedirect301', cmd.id, '✔') +
+          wst301Ic('wst301-fail', 'rgba(242,161,84,0.15)', '#f2a154', 'rgba(242,161,84,0.5)', 'Fail — 301 không thành công: nhập lý do, domain đích về Kho domain (nhãn 301 Fail), không ghi vào chuỗi 301', 'wstFailRedirect301', cmd.id, '⛔') : '') +
+        wst301Ic('wst301-del', 'rgba(248,81,73,0.15)', 'var(--t-danger)', 'rgba(248,81,73,0.4)', 'Hủy lệnh — rút lệnh này khỏi chuỗi 301 (có ghi Lịch sử)', 'wstCancelRedirect301', cmd.id, '🗑')) +
       '</td>' +
     '</tr>';
   }).join('');
@@ -16640,6 +16641,62 @@ function wstCompleteRedirect301(cmdId) {
     
     toast("✓ Hoàn thành lệnh 301 & tự động liên kết site!", "#27ae60");
   }
+}
+
+function wst301Ic(cls, bg, color, bd, tip, fn, id, ic) {
+  return '<button class="btn btn-sm ' + cls + '" style="background:' + bg + ' !important;color:' + color + ' !important;border:1px solid ' + bd + ' !important;margin:0 2px;width:28px;height:26px;padding:0 !important;font-size:13px;line-height:24px;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;" title="' + wst301Esc(tip) + '" aria-label="' + wst301Esc(tip.split(' — ')[0]) + '" onclick="' + fn + '(\'' + id + '\')">' + ic + '</button>';
+}
+
+function wstFailRedirect301(cmdId) {
+  if (!_wst301ActiveSiteId) return;
+  const site = getWstSite(_wst301ActiveSiteId);
+  const root = websites.find(x => x.id === _wst301ActiveSiteId);
+  if (!site || !site.redirectCommands || !root) return;
+  const cmd = site.redirectCommands.find(c => c.id === cmdId);
+  if (!cmd || cmd.status !== 'Đang 301') return;
+  const host = wst301Host(cmd.destUrl);
+  const old = document.getElementById('wst301FailOv');
+  if (old) old.remove();
+  const ov = document.createElement('div');
+  ov.id = 'wst301FailOv';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:100060;background:rgba(1,4,9,.65);display:flex;align-items:flex-start;justify-content:center;padding:80px 16px';
+  ov.innerHTML = '<div style="background:var(--t-canvas);color:var(--t-fg);border:1px solid var(--t-border);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.45);width:460px;max-width:100%;padding:16px 18px">'
+    + '<div style="font-size:15px;font-weight:700;margin-bottom:6px">⛔ Fail lệnh 301 → ' + wst301Esc(host) + '</div>'
+    + '<div style="font-size:12px;color:var(--t-fg-muted);margin-bottom:8px;line-height:1.5">Rút lệnh khỏi chuỗi 301 của <b>' + wst301Esc(wst301Host(root.url)) + '</b> (không ghi vào chuỗi / Lịch sử 301). Domain <b>' + wst301Esc(host) + '</b> về Kho domain với nhãn <b>301 Fail</b> kèm lý do.</div>'
+    + '<label style="display:block;font-size:12px;color:var(--t-fg-muted);margin-bottom:3px">Lý do fail</label>'
+    + '<textarea id="wst301FailWhy" rows="3" maxlength="300" placeholder="vd: domain bị Google phạt, 301 không nhận, hosting chặn…" style="width:100%;box-sizing:border-box;padding:7px 9px;border:1px solid var(--t-border);border-radius:6px;background:var(--t-subtle);color:var(--t-fg);font:inherit;font-size:13px;resize:vertical"></textarea>'
+    + '<div id="wst301FailErr" style="color:var(--t-danger);font-size:12px;min-height:16px;margin-top:4px"></div>'
+    + '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px"><button type="button" class="btn btn-sm" data-x="no" style="background:var(--t-muted) !important;color:var(--t-fg) !important;border:1px solid var(--t-border) !important">Hủy</button><button type="button" class="btn btn-sm" data-x="ok" style="background:#d9822b !important;color:#fff !important;border:1px solid #d9822b !important">⛔ Xác nhận Fail</button></div></div>';
+  document.body.appendChild(ov);
+  const ta = ov.querySelector('#wst301FailWhy');
+  setTimeout(() => ta.focus(), 20);
+  ov.querySelector('[data-x="no"]').onclick = () => ov.remove();
+  ta.onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) ov.querySelector('[data-x="ok"]').click(); };
+  ta.oninput = () => { ov.querySelector('#wst301FailErr').textContent = ''; };
+  ov.querySelector('[data-x="ok"]').onclick = async () => {
+    const why = ta.value.trim();
+    if (!why) { ov.querySelector('#wst301FailErr').textContent = 'Nhập lý do fail'; ta.focus(); return; }
+    const btn = ov.querySelector('[data-x="ok"]');
+    btn.disabled = true;
+    const srcMap = wst301SourceMap(site, root);
+    site.redirectCommands.forEach(c => { if (!c.source) c.source = srcMap[c.id]; });
+    site.redirectCommands = site.redirectCommands.filter(c => c.id !== cmdId);
+    site.fail301 = (site.fail301 || []).concat([{ dest: cmd.destUrl, why, at: Date.now(), by: typeof currentMember !== 'undefined' ? currentMember : '' }]).slice(-50);
+    wstAddChangelog(root.id, 'manual_entry', 'Fail lệnh 301 tới ' + host + ': ' + why);
+    saveWsTrack(_wst301ActiveSiteId);
+    ov.remove();
+    wstRenderRedirect301Table();
+    renderWsTrack();
+    let msg = '✓ Đã fail lệnh 301 tới ' + host;
+    try {
+      const r = await fetch('/api/domain-hunt/fail301', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ h: host, why, r: wst301Host(root.url), b: root.brand || '' }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || d.error) msg += ' · ⚠️ Kho domain: ' + (d.error || ('lỗi ' + r.status));
+      else msg += d.found ? ' · domain về Kho (nhãn 301 Fail)' : ' · domain không có trong Kho domain, chỉ gỡ lệnh';
+    } catch (e) { msg += ' · ⚠️ không gọi được Kho domain'; }
+    if (typeof window.dhUsageReport === 'function') window.dhUsageReport(websites);
+    toast(msg, '#d9822b', 5000);
+  };
 }
 
 function wstCancelRedirect301(cmdId) {
