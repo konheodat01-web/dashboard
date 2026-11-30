@@ -16285,10 +16285,30 @@ function wst301AskDest() {
   inp.focus();
 }
 
+function wst301PrevDest(site, cmd) {
+  if (!cmd) return '';
+  if (cmd.prevDest) return cmd.prevDest;
+  if (cmd.derived || cmd.status !== 'Đang 301') return '';
+  const L = site && Array.isArray(site.fail301) ? site.fail301 : [];
+  if (!L.length) return '';
+  const link = L.find(e => e && e.next && (e.next.cmd === cmd.id || wst301Key(e.next.dest) === wst301Key(cmd.destUrl)));
+  if (link) return link.dest || '';
+  const tsOf = c => parseInt(String(c.id).slice(0, 13), 10) || 0;
+  const ts = tsOf(cmd);
+  if (!ts) return '';
+  const prev = L.filter(e => e && !e.next && (e.at || 0) <= ts).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
+  if (!prev || wst301Key(prev.dest) === wst301Key(cmd.destUrl)) return '';
+  const between = (site.redirectCommands || []).some(c => c !== cmd && tsOf(c) > (prev.at || 0) && tsOf(c) < ts);
+  return between ? '' : (prev.dest || '');
+}
+
 function wst301ViewCmd(cmdId) {
+  const site = getWstSite(_wst301ActiveSiteId);
   const w = websites.find(x => x.id === _wst301ActiveSiteId);
-  const c = wst301Items(getWstSite(_wst301ActiveSiteId), w).find(x => x.id === cmdId);
-  if (c) wst301OpenTemplate(c.destUrl, c);
+  const c = wst301Items(site, w).find(x => x.id === cmdId);
+  if (!c) return;
+  if (!c.prevDest && !c.derived) { const pd = wst301PrevDest(site, c); if (pd) c.prevDest = pd; }
+  wst301OpenTemplate(c.destUrl, c);
 }
 
 let _wst301Sel = { src: '', rm: {} };
@@ -16503,6 +16523,7 @@ function wstRenderRedirect301Table() {
 
   tbody.innerHTML = redirectCmds.map(cmd => {
     const isRunning = cmd.status === 'Đang 301';
+    const pd = wst301PrevDest(site, cmd);
     const goingOff = !!pend[wst301Key(cmd.destUrl)];
     const statusBg = goingOff ? 'rgba(242,161,84,0.15)' : isRunning ? 'rgba(16,185,129,0.15)' : 'rgba(56,139,253,0.15)';
     const statusColor = goingOff ? '#f2a154' : isRunning ? '#10b981' : 'var(--t-accent)';
@@ -16513,7 +16534,7 @@ function wstRenderRedirect301Table() {
       '<td style="padding:10px;">' + (cmd.createdAt || '—') + (cmd.derived ? '<div style="font-size:10px;color:var(--t-fg-muted);margin-top:2px" title="Web 301 thêm ở Link quan trọng (nút + 301)">từ Link quan trọng</div>' : '') + '</td>' +
       '<td style="padding:10px;word-break:break-all;">' + siteUrlGoc + '</td>' +
       '<td style="padding:10px;word-break:break-all;">' + String(srcMap[cmd.id] || '—').replace(/^https?:\/\//, '').replace(/\/$/, '') + '</td>' +
-      '<td style="padding:10px;word-break:break-all;"><a href="' + cmd.destUrl + '" target="_blank" style="color:var(--blue);text-decoration:none;">' + cmd.destUrl + '</a>' + (window.BUD ? BUD.iconHost(cmd.destUrl) : '') + warnIcon + (cmd.prevDest ? '<div style="font-size:10px;color:#f2a154;margin-top:2px" title="Lên lại sau khi lệnh tới ' + wst301Esc(wst301Host(cmd.prevDest)) + ' bị fail">↻ thay cho ' + wst301Esc(wst301Host(cmd.prevDest)) + '</div>' : '') + (rmNames && !isRunning ? '<div style="font-size:10px;color:var(--t-fg-muted);margin-top:2px">đã gỡ: ' + rmNames + '</div>' : '') + '</td>' +
+      '<td style="padding:10px;word-break:break-all;"><a href="' + cmd.destUrl + '" target="_blank" style="color:var(--blue);text-decoration:none;">' + cmd.destUrl + '</a>' + (window.BUD ? BUD.iconHost(cmd.destUrl) : '') + warnIcon + (pd ? '<div style="font-size:10px;color:#f2a154;margin-top:2px" title="Lên lại sau khi lệnh tới ' + wst301Esc(wst301Host(pd)) + ' bị fail">↻ thay cho ' + wst301Esc(wst301Host(pd)) + '</div>' : '') + (rmNames && !isRunning ? '<div style="font-size:10px;color:var(--t-fg-muted);margin-top:2px">đã gỡ: ' + rmNames + '</div>' : '') + '</td>' +
       '<td style="padding:10px;text-align:center;">' +
         '<span style="padding:3px 8px;border-radius:12px;font-size:10px;font-weight:700;background:' + statusBg + ';color:' + statusColor + ';">' +
           (goingOff ? 'Đang gỡ lệnh' : cmd.status) +
@@ -16871,7 +16892,8 @@ function wstRender301Cell(w, site) {
   if (_wstMode === 'content' || _wstMode === 'budget') return '';
   const redirectCmds = wst301Items(site, w);
   const hasActiveRedirect = redirectCmds.some(cmd => cmd.status === 'Đang 301');
-  const reCmd = redirectCmds.find(cmd => cmd.status === 'Đang 301' && cmd.prevDest);
+  const reCmd = redirectCmds.find(cmd => cmd.status === 'Đang 301' && wst301PrevDest(site, cmd));
+  const rePd = reCmd ? wst301PrevDest(site, reCmd) : '';
   const btnBg = reCmd ? '#d9822b' : hasActiveRedirect ? '#10b981' : 'var(--t-muted)';
   const btnColor = hasActiveRedirect ? '#ffffff' : 'var(--t-fg-muted)';
   const btnBorder = reCmd ? '1px solid #d9822b' : hasActiveRedirect ? '1px solid #10b981' : '1px solid var(--t-border)';
@@ -16896,7 +16918,7 @@ function wstRender301Cell(w, site) {
   
   return '<td style="padding:8px 6px;text-align:center;vertical-align:middle;width:70px;">' +
     '<div style="display:flex;justify-content:center;align-items:center;height:100%;">' +
-      '<button onclick="wstOpenRedirect301Modal(' + w.id + ')" class="btn btn-sm" style="font-size:10px;padding:2px 6px;background:' + btnBg + ' !important;color:' + btnColor + ' !important;border:' + btnBorder + ' !important;border-radius:4px;height:24px;line-height:20px;margin:0 auto;white-space:nowrap;" title="' + wst301Esc(reCmd ? 'Đang chạy lệnh 301 lên lại sau fail: ' + wst301Host(reCmd.prevDest) + ' → ' + wst301Host(reCmd.destUrl) : hasActiveRedirect ? 'Đang chạy lệnh 301' : 'Tạo lệnh 301') + '">🔗 301' + dateText + (redirectCmds.some(c => c.warn && c.warn.length) ? ' ⚠️' : '') + '</button>' +
+      '<button onclick="wstOpenRedirect301Modal(' + w.id + ')" class="btn btn-sm" style="font-size:10px;padding:2px 6px;background:' + btnBg + ' !important;color:' + btnColor + ' !important;border:' + btnBorder + ' !important;border-radius:4px;height:24px;line-height:20px;margin:0 auto;white-space:nowrap;" title="' + wst301Esc(reCmd ? 'Đang chạy lệnh 301 lên lại sau fail: ' + wst301Host(rePd) + ' → ' + wst301Host(reCmd.destUrl) : hasActiveRedirect ? 'Đang chạy lệnh 301' : 'Tạo lệnh 301') + '">🔗 301' + dateText + (redirectCmds.some(c => c.warn && c.warn.length) ? ' ⚠️' : '') + '</button>' +
     '</div>' +
   '</td>';
 }
