@@ -16292,6 +16292,7 @@ function wst301ViewCmd(cmdId) {
 }
 
 let _wst301Sel = { src: '', rm: {} };
+let _wst301Retry = null;
 
 function wst301OpenTemplate(cCreated, view) {
   const d = wst301TemplateData(_wst301ActiveSiteId, cCreated, view && view.id);
@@ -16392,8 +16393,12 @@ function wst301OpenTemplate(cCreated, view) {
     const site = getWstSite(_wst301ActiveSiteId);
     const before = ((site && site.redirectCommands) || []).length;
     const rm = d.rmList.filter(k => _wst301Sel.rm[k.h] !== undefined).map(k => Object.assign({ h: k.h, id: k.id, reason: String(_wst301Sel.rm[k.h] || '').trim() || WST_301_RM }, k.root ? { root: true } : {}));
-    wstCreateRedirect301(true, { rm, srcPick: curSrc() });
+    wstCreateRedirect301(true, { rm, srcPick: curSrc(), bot: byId('wst301TplBot').value, vi: byId('wst301TplVi').value });
     if (((site && site.redirectCommands) || []).length > before) {
+      const re = _wst301Retry;
+      _wst301Retry = null;
+      const made = site.redirectCommands[site.redirectCommands.length - 1];
+      if (re && made && wst301Key(made.destUrl) === wst301Key(re.dest)) { re.entry.next = { dest: made.destUrl, at: Date.now(), cmd: made.id }; saveWsTrack(_wst301ActiveSiteId); wstRenderRedirect301Table(); }
       toast('✓ Đã lên lệnh 301 tới ' + d.C + ' (Đang 301)' + (rm.length ? ' + gỡ ' + rm.length + ' web' : ''), '#27ae60');
       byId('wst301TplOverlay').remove();
     }
@@ -16401,6 +16406,10 @@ function wst301OpenTemplate(cCreated, view) {
   byId('wst301TplCopy').onclick = () => {
     navigator.clipboard.writeText(byId('wst301TplText').textContent).then(() => toast('✓ Đã copy mẫu 301', '#27ae60'));
   };
+  if (view) {
+    if (view.bot !== undefined) byId('wst301TplBot').value = view.bot;
+    if (view.vi !== undefined) byId('wst301TplVi').value = view.vi;
+  }
   paint();
 }
 
@@ -16561,6 +16570,8 @@ function wstCreateRedirect301(noTpl, extra) {
     status: 'Đang 301'
   };
   if (srcPick) newCmd.srcPick = srcPick;
+  if (extra && extra.bot !== undefined) newCmd.bot = extra.bot;
+  if (extra && extra.vi !== undefined) newCmd.vi = extra.vi;
   if (rm.length) newCmd.rm = rm.map(r => Object.assign({ h: r.h, id: r.id, reason: String(r.reason || '').trim() || WST_301_RM }, r === rmRoot ? { root: true } : {}));
   if (warn.length) newCmd.warn = warn;
 
@@ -16648,6 +16659,8 @@ function wst301Ic(cls, bg, color, bd, tip, fn, id, ic) {
   return '<button class="btn btn-sm ' + cls + '" style="background:' + bg + ' !important;color:' + color + ' !important;border:1px solid ' + bd + ' !important;margin:0 2px;width:28px;height:26px;padding:0 !important;font-size:13px;line-height:24px;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;" title="' + wst301Esc(tip) + '" aria-label="' + wst301Esc(tip.split(' — ')[0]) + '" onclick="' + fn + '(\'' + id + '\')">' + ic + '</button>';
 }
 
+function wst301Legacy(e) { return !!e && !('rm' in e); }
+
 function wst301FailLog(site) { return (site && Array.isArray(site.fail301) ? site.fail301 : []).slice(-5); }
 
 function wst301RenderFailLog() {
@@ -16668,6 +16681,7 @@ function wst301RenderFailLog() {
         + '<div style="flex:1;min-width:0;line-height:1.5"><b style="text-decoration:line-through;color:var(--t-danger)">' + wst301Esc(wst301Host(x.dest)) + '</b> <span style="color:var(--t-fg-muted)">· fail ' + t(x.at) + (x.by ? ' · ' + wst301Esc(x.by) : '') + '</span>'
         + '<div style="color:#f2a154">Lý do: ' + wst301Esc(x.why || '') + '</div>'
         + '<div style="color:var(--t-fg-muted)">' + (x.source || x.srcPick ? 'Source: ' + wst301Esc(wst301Host(x.srcPick || x.source)) : '') + (rm ? ' · Gỡ (chưa gỡ): ' + wst301Esc(rm) : '') + (x.createdAt ? ' · lên lệnh ' + wst301Esc(x.createdAt) : '') + '</div>'
+        + (wst301Legacy(x) ? '<div style="color:var(--t-warn)">⚠ Log cũ: không lưu source / web tick gỡ — ↻ Lệnh mới sẽ mở mẫu để chọn lại</div>' : '')
         + (x.next ? '<div style="color:#3fb950">↻ Đã lên lệnh mới tới <b>' + wst301Esc(wst301Host(x.next.dest)) + '</b> · ' + t(x.next.at) + '</div>' : '<div style="color:var(--t-fg-muted)">Đã hủy lệnh</div>')
         + '</div>'
         + '<button class="btn btn-sm wst301-retry" style="background:rgba(35,134,54,0.18) !important;color:#3fb950 !important;border:1px solid rgba(46,164,79,0.55) !important;font-size:11px;padding:3px 8px;white-space:nowrap" ' + (running ? 'disabled title="Đang có lệnh 301 chạy — hoàn thành / fail / hủy lệnh đó trước"' : 'title="Tạo lệnh 301 mới (giữ source + web tick gỡ của lệnh này), nhập domain đích mới"') + ' onclick="wst301RetryFromLog(\'' + wst301Esc(x.id || x.at) + '\')">↻ Lệnh mới</button>'
@@ -16684,10 +16698,24 @@ function wst301NewCmd(entry, dest) {
   const srcOk = entry.srcPick && kids.has(wst301Key(entry.srcPick)) ? entry.srcPick : '';
   const input = document.getElementById('wst301DestUrl');
   if (input) input.value = dest;
+  if (wst301Legacy(entry)) {
+    _wst301Retry = { entry, dest };
+    wst301OpenTemplate();
+    return false;
+  }
   const before = (site.redirectCommands || []).length;
-  wstCreateRedirect301(false, { rm, srcPick: srcOk });
+  const ex = { rm, srcPick: srcOk };
+  if (entry.bot !== undefined) ex.bot = entry.bot;
+  if (entry.vi !== undefined) ex.vi = entry.vi;
+  wstCreateRedirect301(true, ex);
   const made = (site.redirectCommands || []).length > before ? site.redirectCommands[site.redirectCommands.length - 1] : null;
-  if (made) { entry.next = { dest: made.destUrl, at: Date.now(), cmd: made.id }; saveWsTrack(_wst301ActiveSiteId); wstRenderRedirect301Table(); }
+  if (made) {
+    entry.next = { dest: made.destUrl, at: Date.now(), cmd: made.id };
+    saveWsTrack(_wst301ActiveSiteId);
+    wstRenderRedirect301Table();
+    wst301ViewCmd(made.id);
+    toast('✓ Đã lên lệnh mới tới ' + wst301Host(made.destUrl) + ' — giữ nguyên lệnh cũ, chỉ đổi đích', '#27ae60');
+  }
   return !!made;
 }
 
@@ -16711,7 +16739,7 @@ function wst301RetryFromLog(fid) {
   const rm = (entry.rm || []).map(r => r.h).join(', ');
   ov.innerHTML = '<div style="background:var(--t-canvas);color:var(--t-fg);border:1px solid var(--t-border);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.45);width:460px;max-width:100%;padding:16px 18px">'
     + '<div style="font-size:15px;font-weight:700;margin-bottom:6px">↻ Lệnh mới thay cho lệnh fail → ' + wst301Esc(wst301Host(entry.dest)) + '</div>'
-    + '<div style="font-size:12px;color:var(--t-fg-muted);margin-bottom:8px;line-height:1.5">Giữ ' + (entry.srcPick ? 'source <b>' + wst301Esc(wst301Host(entry.srcPick)) + '</b>' : 'source mặc định') + (rm ? ' và web tick gỡ <b>' + wst301Esc(rm) + '</b>' : '') + ' của lệnh cũ, chỉ đổi domain đích.</div>'
+    + '<div style="font-size:12px;color:var(--t-fg-muted);margin-bottom:8px;line-height:1.5">' + (wst301Legacy(entry) ? '<span style="color:var(--t-warn)">⚠ Log cũ không lưu source / web tick gỡ của lệnh cũ.</span> Nhập đích mới rồi chọn lại src / web gỡ trong mẫu trước khi Lên lệnh.' : 'Giữ nguyên lệnh cũ (' + (entry.srcPick ? 'src <b>' + wst301Esc(wst301Host(entry.srcPick)) + '</b>' : 'src mặc định') + (rm ? ', gỡ <b>' + wst301Esc(rm) + '</b>' : '') + (entry.bot ? ', ' + wst301Esc(entry.bot) : '') + (entry.vi ? ', ' + wst301Esc(entry.vi) : '') + '), chỉ đổi domain đích.') + '</div>'
     + '<label style="display:block;font-size:12px;color:var(--t-fg-muted);margin-bottom:3px">Domain đích mới</label>'
     + '<input id="wst301RetryDest" placeholder="https://m.site-moi.com" style="width:100%;box-sizing:border-box;padding:7px 9px;border:1px solid var(--t-border);border-radius:6px;background:var(--t-subtle);color:var(--t-fg);font:inherit;font-size:13px">'
     + '<div id="wst301RetryErr" style="color:var(--t-danger);font-size:12px;min-height:16px;margin-top:4px"></div>'
@@ -16782,6 +16810,8 @@ function wstFailRedirect301(cmdId) {
     const cTs = parseInt(String(cmd.id).slice(0, 13), 10) || 0;
     if (site.cmdHistory) site.cmdHistory = site.cmdHistory.filter(h => !(String(h.label || '').indexOf('Lên lệnh 301 tới ' + host) === 0 && Math.abs((h.at || 0) - cTs) < 15000));
     const entry = { id: 'f' + Date.now() + Math.random().toString(36).slice(2, 6), at: Date.now(), by: typeof currentMember !== 'undefined' ? currentMember : '', why, dest: cmd.destUrl, source: cmd.source || srcMap[cmd.id] || '', srcPick: cmd.srcPick || '', rm: JSON.parse(JSON.stringify(cmd.rm || [])), createdAt: cmd.createdAt || '' };
+    if (cmd.bot !== undefined) entry.bot = cmd.bot;
+    if (cmd.vi !== undefined) entry.vi = cmd.vi;
     site.fail301 = (site.fail301 || []).concat([entry]).slice(-5);
     wstAddChangelog(root.id, 'manual_entry', 'Fail lệnh 301 tới ' + host + ': ' + why);
     saveWsTrack(_wst301ActiveSiteId);
