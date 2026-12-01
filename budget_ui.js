@@ -384,6 +384,7 @@ tr.bud-can>td.r{text-decoration:line-through}
       + TYPES.map(t => th('b_' + t.k, t.n)).join('')
       + th('b_total', '💰 Tổng chi')
       + th('b_plan', 'Ngân sách', 'left')
+      + th('b_cnt', '📃 Đơn', 'center', 'Số đơn dịch vụ của web này trong kỳ đang xem (không tính đơn đã hủy) · bấm nút để xem danh sách đơn của web')
       + '<th style="padding:8px 4px"></th>';
   }
 
@@ -413,14 +414,25 @@ tr.bud-can>td.r{text-decoration:line-through}
     return '<td style="padding:8px 6px" title="Đã chi ' + fv(spent) + ' / ' + fv(b) + '"><div style="font-weight:600' + (pct > 100 ? ';color:var(--t-danger)' : '') + '">' + fv(b) + ' <span class="bud-m bud-s">' + pct + '%</span></div><div class="bud-bar"><i class="' + cls + '" style="width:' + Math.min(100, pct) + '%"></i></div></td>';
   }
 
+  function cntOf(id) {
+    if (!AGG) compute();
+    if (!AGG.cnt) {
+      const ms = new Set(months()), m = new Map();
+      D.orders.forEach(o => { if (isCancel(o) || !ms.has(o.date.slice(0, 7))) return; const r = orderRow(o); if (r) m.set(r.id, (m.get(r.id) || 0) + 1); });
+      AGG.cnt = m;
+    }
+    return AGG.cnt.get(id) || 0;
+  }
+
   function rowRight(w) {
     if (!AGG) compute();
     const a = AGG.agg.get(w.id);
-    if (!D.loaded) return '<td colspan="9" style="padding:8px 6px;text-align:center;color:var(--t-fg-muted)">' + (D.err ? '⚠️ ' + esc(D.err) : '⏳ Đang tải ngân sách…') + '</td>';
+    if (!D.loaded) return '<td colspan="10" style="padding:8px 6px;text-align:center;color:var(--t-fg-muted)">' + (D.err ? '⚠️ ' + esc(D.err) : '⏳ Đang tải ngân sách…') + '</td>';
     return COLS.map(k => cell(w, k, a)).join('')
       + '<td style="padding:8px 6px;text-align:right">' + (a && a.total ? '<b>' + fv(a.total) + '</b><span class="bud-u">' + fu(a.totalU) + '</span>' : '<span class="bud-m">0đ</span>') + '</td>'
       + planCell(w, a)
-      + '<td style="padding:8px 4px;text-align:center"><button class="bud-btn xs" data-bud-new="' + w.id + '" title="Tạo đơn cho web này">＋</button></td>';
+      + (n => '<td style="padding:8px 2px;text-align:center"><button class="bud-btn xs" data-bud-list="' + w.id + '" title="' + n + ' đơn · xem danh sách đơn của ' + esc(w.brand || w.url || '') + '" style="white-space:nowrap' + (n ? '' : ';opacity:.55') + '">📃 ' + n + '</button></td>')(cntOf(w.id))
+      + '<td style="padding:8px 4px;text-align:center"><button class="bud-btn xs" data-bud-new=""' + w.id + '" title="Tạo đơn cho web này">＋</button></td>';
   }
 
   function sortVal(w, key) {
@@ -428,10 +440,11 @@ tr.bud-can>td.r{text-decoration:line-through}
     const a = AGG.agg.get(w.id);
     const k = key.slice(2);
     if (k === 'plan') return AGG.plan.sites[w.id] || 0;
+    if (k === 'cnt') return cntOf(w.id);
     return a ? (a[k] || 0) : 0;
   }
 
-  function colgroup() { return { LEFT: [2.5, 13, 12, 5, 7.5], RIGHT: [7.5, 6.5, 6.5, 6.5, 6.5, 7.5, 8.5, 9, 3.5] }; }
+  function colgroup() { return { LEFT: [2.5, 13, 12, 5, 7.5], RIGHT: [7, 6, 6, 6, 6, 7, 8, 7.5, 4, 2.5] }; }
 
   function toolbarHtml() {
     const opts = periodOptions();
@@ -539,11 +552,12 @@ tr.bud-can>td.r{text-decoration:line-through}
   }
 
   document.addEventListener('click', e => {
-    const t = e.target.closest('[data-bud-kind],[data-bud-tab],[data-bud-a],[data-bud-row],[data-bud-new],[data-bud-bp]');
+    const t = e.target.closest('[data-bud-kind],[data-bud-tab],[data-bud-a],[data-bud-row],[data-bud-new],[data-bud-list],[data-bud-bp]');
     if (!t) return;
     if (t.dataset.budKind) { U.kind = t.dataset.budKind; U.key = ''; saveUi(); rerender(); return; }
     if (t.dataset.budTab) { U.tab = t.dataset.budTab; saveUi(); rerender(); return; }
     if (t.dataset.budRow) { const w = websites.find(x => x.id === Number(t.dataset.budRow)); if (w) detail(w, t.dataset.budK); return; }
+    if (t.dataset.budList) { orderList({ wid: Number(t.dataset.budList) }); return; }
     if (t.dataset.budNew) { const w = websites.find(x => x.id === Number(t.dataset.budNew)); orderForm(null, { row: w }); return; }
     if (t.dataset.budBp) { const [id, g] = t.dataset.budBp.split('|'); batchPrice(Number(id), g); return; }
     const a = t.dataset.budA;
@@ -1481,7 +1495,8 @@ tr.bud-can>td.r{text-decoration:line-through}
 
   function orderList(f) {
     ensure().then(() => {
-      let type = '', tlOnly = !!f.tl, noRow = !!f.norow, qtxt = '', all = !!f.tl || !!f.all, stf = f.st || '';
+      let type = '', tlOnly = !!f.tl, noRow = !!f.norow, qtxt = '', all = !!f.tl || !!f.all, stf = f.st || '', wid = f.wid || 0;
+      const wRow = () => wid ? websites.find(x => x.id === wid) : null;
       const o = ov('budListOv', 980, '');
       const box = o.querySelector('.bud-dlg');
       const paint = () => {
@@ -1493,15 +1508,18 @@ tr.bud-can>td.r{text-decoration:line-through}
           && (!stf || stOf(x) === stf)
           && (!tlOnly || (x.type === 'textlink' && ['soon', 'expired'].includes(tlState(x).k)))
           && (!noRow || !orderRow(x))
+          && (!wid || (orderRow(x) || {}).id === wid)
           && toks.every(k => fold([x.code, x.ncc, x.note, x.stWhy, (x.acc || []).join(' '), orderWsText(x), (orderRow(x) || {}).brand, TN[x.type].n].join(' ')).includes(k)))
           .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
         const live = list.filter(x => !isCancel(x)), nCan = list.length - live.length;
         const sum = live.reduce((s, x) => s + x.vnd, 0);
-        box.innerHTML = '<h3>📃 Danh sách đơn — ' + (all ? 'mọi kỳ' : pLabel()) + ' <span class="bud-m bud-s" style="font-weight:400">' + live.length + ' đơn · ' + fv(sum) + (nCan ? ' · ' + nCan + ' đơn đã hủy (không tính)' : '') + '</span></h3>'
+        const wr = wRow();
+        box.innerHTML = '<h3>📃 Danh sách đơn' + (wr ? ' · ' + esc(wr.brand || wr.url || '') : '') + ' — ' + (all ? 'mọi kỳ' : pLabel()) + ' <span class="bud-m bud-s" style="font-weight:400">' + live.length + ' đơn · ' + fv(sum) + (nCan ? ' · ' + nCan + ' đơn đã hủy (không tính)' : '') + '</span></h3>'
           + '<div class="row" style="margin-bottom:4px"><input class="f" data-k="q" placeholder="🔍 Tìm đối tác / ghi chú / web / brand" value="' + esc(qtxt) + '" style="width:240px;padding:5px 8px;border:1px solid var(--t-border);border-radius:6px;background:var(--t-subtle);color:var(--t-fg)">'
           + '<label class="bud-s"><input type="checkbox" data-k="all"' + (all ? ' checked' : '') + '> mọi kỳ</label>'
           + '<label class="bud-s"><input type="checkbox" data-k="tl"' + (tlOnly ? ' checked' : '') + '> chỉ text link sắp / đã hết hạn</label>'
-          + '<label class="bud-s"><input type="checkbox" data-k="nr"' + (noRow ? ' checked' : '') + '> chỉ đơn không khớp web</label></div>'
+          + '<label class="bud-s"><input type="checkbox" data-k="nr"' + (noRow ? ' checked' : '') + '> chỉ đơn không khớp web</label>'
+          + (wr ? '<label class="bud-s"><input type="checkbox" data-k="wid" checked> chỉ web ' + esc(wr.brand || wr.url || '') + ' (' + esc(hn(wr.url || '')) + ')</label>' : '') + '</div>'
           + '<div class="bud-chips">' + [['', 'Mọi loại']].concat(TYPES.map(x => [x.k, x.n])).map(x => '<button type="button" data-f="' + x[0] + '" class="' + (type === x[0] ? 'on' : '') + '">' + x[1] + '</button>').join('') + '</div>'
           + '<div class="bud-chips">' + [['', 'Mọi trạng thái']].concat(STS.map(x => [x.k, x.n])).map(x => '<button type="button" data-sf="' + x[0] + '" class="' + (stf === x[0] ? 'on' : '') + '">' + (x[0] ? '<i style="background:' + SN[x[0]].c + '"></i>' : '') + x[1] + ' · ' + D.orders.filter(o => (all || ms.has(o.date.slice(0, 7))) && (!x[0] || stOf(o) === x[0])).length + '</button>').join('') + '</div>'
           + itemsTable(list.map(x => ({ kind: 'order', o: x, date: x.date })))
@@ -1511,6 +1529,8 @@ tr.bud-can>td.r{text-decoration:line-through}
         box.querySelector('[data-k="all"]').onchange = e => { all = e.target.checked; paint(); };
         box.querySelector('[data-k="tl"]').onchange = e => { tlOnly = e.target.checked; paint(); };
         box.querySelector('[data-k="nr"]').onchange = e => { noRow = e.target.checked; paint(); };
+        const wk = box.querySelector('[data-k="wid"]');
+        if (wk) wk.onchange = () => { wid = 0; paint(); };
       };
       paint();
       box.addEventListener('click', e => {
@@ -1520,7 +1540,7 @@ tr.bud-can>td.r{text-decoration:line-through}
         if (sb) { stf = sb.dataset.sf; paint(); return; }
         const x = e.target.closest('[data-x]');
         if (!x) return;
-        if (x.dataset.x === 'close') o.remove(); else orderForm(null, { after: paint });
+        if (x.dataset.x === 'close') o.remove(); else orderForm(null, Object.assign({ after: paint }, wRow() ? { row: wRow() } : {}));
       });
       bindItemActions(box, paint);
     }).catch(fail);
