@@ -16397,6 +16397,12 @@ function wst301SourceMap(site, w) {
   wst301Items(site, w).forEach(c => { out[c.id] = c.source || prev; prev = c.destUrl || prev; });
   return out;
 }
+function wst301SrcOf(w, cmd, srcMap) {
+  if (cmd.srcPick) return cmd.srcPick;
+  const d = cmd.status === 'Đang 301' && cmd.destUrl ? wst301TemplateData(w.id, cmd.destUrl, cmd.id) : null;
+  return (d && d.src) || srcMap[cmd.id] || '';
+}
+
 function wst301NextSource(site, w) {
   const items = wst301Items(site, w);
   return items.length ? (items[items.length - 1].destUrl || '') : ((w && w.url) || '');
@@ -16438,7 +16444,7 @@ function wstRenderRedirect301Table() {
     return '<tr style="border-bottom:1px solid var(--t-border);">' +
       '<td style="padding:10px;">' + (cmd.createdAt || '—') + (cmd.derived ? '<div style="font-size:10px;color:var(--t-fg-muted);margin-top:2px" title="Web 301 thêm ở Link quan trọng (nút + 301)">từ Link quan trọng</div>' : '') + '</td>' +
       '<td style="padding:10px;word-break:break-all;">' + siteUrlGoc + '</td>' +
-      '<td style="padding:10px;word-break:break-all;">' + String(srcMap[cmd.id] || '—').replace(/^https?:\/\//, '').replace(/\/$/, '') + '</td>' +
+      '<td style="padding:10px;word-break:break-all;">' + wst301Esc(wst301Host(wst301SrcOf(w, cmd, srcMap)) || '—') + '</td>' +
       '<td style="padding:10px;word-break:break-all;"><a href="' + cmd.destUrl + '" target="_blank" style="color:var(--blue);text-decoration:none;">' + cmd.destUrl + '</a>' + (window.BUD ? BUD.iconHost(cmd.destUrl) : '') + warnIcon + (pd ? '<div style="font-size:10px;color:#f2a154;margin-top:2px" title="Lên lại sau khi lệnh tới ' + wst301Esc(wst301Host(pd)) + ' bị fail">↻ thay cho ' + wst301Esc(wst301Host(pd)) + '</div>' : '') + (rmNames && !isRunning ? '<div style="font-size:10px;color:var(--t-fg-muted);margin-top:2px">đã gỡ: ' + rmNames + '</div>' : '') + '</td>' +
       '<td style="padding:10px;text-align:center;">' +
         '<span style="padding:3px 8px;border-radius:12px;font-size:10px;font-weight:700;background:' + statusBg + ';color:' + statusColor + ';">' +
