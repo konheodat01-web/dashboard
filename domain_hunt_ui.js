@@ -1124,6 +1124,114 @@
     });
   }
 
+  const PK = { q: '', g: '', s: '', free: true, kind: '' };
+  window.dhPick = async function (onPick) {
+    const old = document.getElementById('dhPickOv');
+    if (old) old.remove();
+    PK.q = '';
+    const ov = document.createElement('div');
+    ov.id = 'dhPickOv';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:100070;background:rgba(1,4,9,.65);display:flex;align-items:center;justify-content:center;padding:16px';
+    const inp = 'background:var(--t-canvas);color:var(--t-fg);border:1px solid var(--t-border);border-radius:6px;padding:6px 8px;font-size:12px;font-family:inherit';
+    ov.innerHTML = `<style>#dhPickOv tr[data-h]{cursor:pointer}#dhPickOv tr[data-h]:hover>td,#dhPickOv tr[data-h]:focus>td{background:color-mix(in srgb,var(--t-accent) 22%,var(--t-canvas))}#dhPickOv tr[data-h]:focus{outline:none}</style>
+      <div style="background:var(--t-canvas);color:var(--t-fg);border:1px solid var(--t-border);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.45);width:900px;max-width:100%;height:min(720px,88vh);padding:14px 16px;display:flex;flex-direction:column;gap:10px;box-sizing:border-box">
+        <div style="display:flex;align-items:center;gap:10px"><b style="font-size:15px;flex:1">✅ Kho của tôi · chọn URL đích</b><button type="button" data-pk="x" title="Đóng" style="${btn('padding:4px 10px')}">✕</button></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12px">
+          <input id="dhPickQ" placeholder="Tìm domain / subdomain…" style="${inp};flex:1;min-width:180px">
+          <select data-pkf="kind" style="${inp}"><option value="">Gốc + subdomain</option><option value="root">Chỉ domain gốc</option><option value="sub">Chỉ subdomain</option></select>
+          <select data-pkf="g" style="${inp};max-width:170px"></select>
+          <select data-pkf="s" style="${inp};max-width:190px"></select>
+          <label style="display:inline-flex;gap:5px;align-items:center;cursor:pointer;white-space:nowrap"><input type="checkbox" id="dhPickFree"> Ẩn URL đang / từng dùng</label>
+        </div>
+        <div id="dhPickInfo" style="font-size:12px;color:var(--t-fg-muted)">Đang tải Kho của tôi…</div>
+        <div style="flex:1;overflow:auto;border:1px solid var(--t-border);border-radius:8px"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead style="position:sticky;top:0;background:var(--t-subtle);z-index:1"><tr>${['URL', 'Giá', 'Số trang', 'Nhóm', 'Trạng thái', 'Nhận lúc'].map(x => `<th style="padding:6px 8px;text-align:left;white-space:nowrap">${x}</th>`).join('')}</tr></thead><tbody id="dhPickBody"></tbody></table></div>
+      </div>`;
+    document.body.appendChild(ov);
+    const $ = q => ov.querySelector(q);
+    let items = [], rows = [];
+    const onKey = e => {
+      if (!ov.isConnected) { document.removeEventListener('keydown', onKey, true); return; }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+    };
+    const close = () => { document.removeEventListener('keydown', onKey, true); ov.remove(); };
+    const pick = h => { close(); onPick('https://' + h); };
+    document.addEventListener('keydown', onKey, true);
+    const tag = (f, v) => v ? `<span style="display:inline-block;max-width:150px;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:600;white-space:nowrap;border:1px solid ${tagLine(f, v)};background:${tagBg(f, v)}">${esc(v)}</span>` : '<span style="color:var(--t-fg-subtle)">—</span>';
+    const autoOf = it => S.auto.includes(it.stt || '');
+    const stOf = r => sysName(r.it, r.s) || (r.s && autoOf(r.it) ? '' : r.it.stt || '');
+    const sttHtml = r => sysBadge(r.it, r.s) || tag('stt', stOf(r));
+    function list() {
+      const q = PK.q.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+      const all = items.flatMap(it => [{ h: it.d, it, s: '', x: null }, ...(it.subs || []).map(x => ({ h: x.s + '.' + it.d, it, s: x.s, x }))]);
+      const m = all.filter(r => (!q || r.h.includes(q)) && (!PK.kind || (PK.kind === 'root') === !r.s) && (!PK.g || (PK.g === '__none' ? !r.it.grp : r.it.grp === PK.g)) && (!PK.s || (PK.s === '__none' ? !stOf(r) : stOf(r) === PK.s)));
+      const out = PK.free ? m.filter(r => !sysKey(r.it, r.s)) : m;
+      return { out, hid: m.length - out.length };
+    }
+    function drawPick() {
+      const { out, hid } = list();
+      rows = out;
+      const cap = 1000;
+      $('#dhPickInfo').textContent = `${out.length} URL${out.length > cap ? ` (hiện ${cap} dòng đầu)` : ''}${hid ? ` · đang ẩn ${hid} URL đang / từng dùng` : ''} · bấm vào 1 dòng để chọn`;
+      $('#dhPickBody').innerHTML = out.slice(0, cap).map(r => `<tr data-h="${esc(r.h)}" tabindex="0" title="Chọn https://${esc(r.h)}" style="border-top:1px solid var(--t-border)">
+        <td style="padding:6px 8px;white-space:nowrap;${r.s ? 'padding-left:24px' : 'font-weight:600'}">${r.s ? `<span style="color:var(--t-accent)">${esc(r.s)}</span><span style="color:var(--t-fg-muted)">.${esc(r.it.d)}</span>` : esc(r.h)}</td>
+        <td style="padding:6px 8px;white-space:nowrap">${esc(r.it.price || '')}</td>
+        <td style="padding:6px 8px;white-space:nowrap;color:var(--t-fg-muted);font-size:12px">${r.s ? (r.x.n ? r.x.n + ' trang' : '—') : 'domain gốc'}</td>
+        <td style="padding:6px 8px">${tag('grp', r.it.grp || '')}</td>
+        <td style="padding:6px 8px">${sttHtml(r)}${f301Note(r.it, r.s)}</td>
+        <td style="padding:6px 8px;white-space:nowrap;color:var(--t-fg-muted);font-size:11px">${when(r.it.take)}</td></tr>`).join('') || `<tr><td colspan="6" style="padding:24px;text-align:center;color:var(--t-fg-muted)">${items.length ? 'Không có URL nào khớp' : 'Kho của tôi chưa có domain'}</td></tr>`;
+    }
+    ov.addEventListener('click', e => {
+      if (e.target === ov || e.target.closest('[data-pk="x"]')) { close(); return; }
+      const tr = e.target.closest('tr[data-h]');
+      if (tr) pick(tr.dataset.h);
+    });
+    ov.addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return;
+      const tr = e.target.closest('tr[data-h]');
+      if (tr) { e.preventDefault(); pick(tr.dataset.h); }
+      else if (e.target.id === 'dhPickQ' && rows.length === 1) { e.preventDefault(); pick(rows[0].h); }
+    });
+    $('#dhPickQ').value = PK.q;
+    $('[data-pkf="kind"]').value = PK.kind;
+    $('#dhPickFree').checked = PK.free;
+    $('#dhPickQ').addEventListener('input', e => { PK.q = e.target.value; drawPick(); });
+    $('#dhPickFree').addEventListener('change', e => { PK.free = e.target.checked; drawPick(); });
+    ov.querySelectorAll('[data-pkf]').forEach(el => el.addEventListener('change', () => { PK[el.dataset.pkf] = el.value; drawPick(); }));
+    $('#dhPickQ').focus();
+    try {
+      const d = await api('state?view=mine');
+      if (!ov.isConnected) return;
+      items = d.items || [];
+      S.labels = d.labels || S.labels;
+      S.colors = d.colors || S.colors;
+      if (d.sys) S.sys = d.sys;
+      S.auto = d.auto || S.auto;
+      items.forEach(it => {
+        const have = new Set((it.subs || []).map(x => x.s));
+        const extra = Object.keys(it.use || {}).filter(s => s && !have.has(s));
+        if (extra.length) it.subs = (it.subs || []).concat(extra.map(s => ({ s, n: 0 })));
+      });
+      const fill = (k, label, none, vals) => {
+        const el = $(`[data-pkf="${k}"]`);
+        el.innerHTML = `<option value="">${label}</option>` + [...new Set(vals)].filter(Boolean).map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('') + `<option value="__none">${none}</option>`;
+        el.value = PK[k];
+        if (el.value !== PK[k]) { PK[k] = ''; el.value = ''; }
+      };
+      fill('g', 'Tất cả nhóm', '(Chưa có nhóm)', S.labels.grp || []);
+      fill('s', 'Tất cả trạng thái', '(Chưa có trạng thái)', [...Object.values(S.sys), ...(S.labels.stt || []), ...items.map(it => it.stt)]);
+      drawPick();
+    } catch (e) { if (ov.isConnected) { $('#dhPickInfo').textContent = '⚠️ Không tải được Kho của tôi: ' + e.message; $('#dhPickInfo').style.color = 'var(--t-danger)'; } }
+  };
+  window.dhPickTo = function (id) {
+    window.dhPick(u => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.value = u;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.focus();
+    });
+  };
+
   window.dhInit = function () {
     const page = document.getElementById('page-domainhunt');
     if (!page) return;
