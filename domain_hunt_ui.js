@@ -11,7 +11,7 @@
     ['fail', '✖ Không đạt', 'Không đủ 3–5 subdomain có nội dung · tự xoá khỏi danh sách sau 48 giờ nếu không phá lệ · tool vẫn nhớ, nhập CSV lần sau tự bỏ qua (Nhập thủ công thì vẫn kiểm)'],
     ['err', '⚠️ Lỗi', 'Wayback lỗi, tự kiểm lại sau 30 phút (tối đa 3 lần)'],
   ];
-  const S = { view: 'pass', q: '', items: [], counts: {}, worker: {}, opt: {}, sel: new Set(), last: null, timer: null, seq: 0, busy: false, xfs: {}, sorts: { fail: { k: 'chk', dir: -1 } }, headKey: '', skew: 0, open: new Set(), ssel: new Set(), labels: { grp: [], stt: [] }, colors: { grp: {}, stt: {} }, mode: 'tree', lastH: null, wants: [], sys: { used: 'Đã sử dụng', past: 'Từng dùng' }, usage: [], auto: [], fixed: [], recv: [] };
+  const S = { view: 'pass', q: '', items: [], counts: {}, worker: {}, opt: {}, sel: new Set(), last: null, timer: null, seq: 0, busy: false, xfs: {}, sorts: { fail: { k: 'chk', dir: -1 } }, headKey: '', skew: 0, open: new Set(), ssel: new Set(), labels: { grp: [], stt: [] }, colors: { grp: {}, stt: {} }, mode: 'tree', lastH: null, wants: [], sys: { used: 'Đã sử dụng', past: 'Từng dùng' }, usage: [], auto: [], fixed: [], recv: [], copying: false, cp: { cols: {}, sep: 'tab', head: false }, cpDirty: 0, cpN: 0 };
   const SENT = 'Đã gửi';
   try { const m = localStorage.getItem('dhMode'); if (['tree', 'sub', 'all'].includes(m)) S.mode = m; } catch (e) {}
   const MODES = [['tree', '🌳 Theo domain'], ['sub', '🔗 Chỉ subdomain'], ['all', '📋 Tất cả (gốc + sub)']];
@@ -19,13 +19,16 @@
   const fk = () => S.view + (S.view === 'mine' ? (flatMode() ? ':flat' : ':tree') : '');
   const xf = () => S.xfs[fk()] || (S.xfs[fk()] = {});
   const srt = () => S.sorts[fk()] || null;
-  function hostsRaw() {
-    const q = S.q.trim().toLowerCase();
+  function hostsAll() {
     const out = [];
     S.items.forEach(it => {
       if (S.mode === 'all') out.push({ k: it.d + '|', h: it.d, it, x: null });
       (it.subs || []).forEach(x => out.push({ k: it.d + '|' + x.s, h: x.s + '.' + it.d, it, x }));
     });
+    return out;
+  }
+  function hostsRaw() {
+    const q = S.q.trim().toLowerCase(), out = hostsAll();
     return q ? out.filter(o => o.h.includes(q)) : out;
   }
   function hosts() { return refine(hostsRaw()); }
@@ -298,7 +301,7 @@
   document.addEventListener('keydown', e => { if (pop && e.key === 'Escape') popClose(); });
 
   async function load() {
-    const seq = ++S.seq;
+    const seq = ++S.seq, cpN = S.cpN;
     try {
       const d = await api('state?view=' + S.view);
       if (seq !== S.seq) return;
@@ -314,6 +317,7 @@
       S.auto = d.auto || [];
       S.fixed = d.fixed || [];
       S.recv = d.recv || [];
+      if (d.copy && !S.cpDirty && cpN === S.cpN) S.cp = { cols: d.copy.cols || {}, sep: SEPS[d.copy.sep] ? d.copy.sep : 'tab', head: !!d.copy.head };
       S.items.forEach(it => {
         const have = new Set((it.subs || []).map(x => x.s));
         const extra = Object.keys(it.use || {}).filter(s => s && !have.has(s));
@@ -553,6 +557,7 @@
       b.push(`<button data-a="delsub" style="${btn('color:var(--t-danger)')}" ${ns ? '' : 'disabled'}>✂ Xoá ${ns || ''} subdomain đã chọn</button>`);
       if (flat) {
         if (filtering()) b.push(`<button data-a="clearf" style="${btn()}">✕ Xoá mọi bộ lọc</button>`);
+        b.push(`<button data-a="cpmode" style="${btn(S.copying ? pri : '')}" title="Chọn cột ngay trên bảng rồi copy các hàng đã tick, hoặc bấm 1 hàng lẻ">🧩 ${S.copying ? 'Thoát chế độ copy' : 'Chế độ copy'}</button>`);
         b.push(`<button data-a="copy" style="${btn()}">📋 Copy ${S.ssel.size ? S.ssel.size + ' đã chọn' : 'tất cả'}</button>`);
         b.push(`<button data-a="csv" style="${btn()}">⬇ CSV</button>`);
         return b.join('');
@@ -562,6 +567,7 @@
     if (S.view === 'fail' || S.view === 'err') b.push(`<button data-a="recheck" style="${btn()}" ${n ? '' : 'disabled'}>🔁 Kiểm lại</button>`);
     if (filtering()) b.push(`<button data-a="clearf" style="${btn()}">✕ Xoá mọi bộ lọc</button>`);
     const cn = S.view === 'mine' && S.ssel.size ? S.ssel.size : n;
+    b.push(`<button data-a="cpmode" style="${btn(S.copying ? pri : '')}" title="Chọn cột ngay trên bảng rồi copy các hàng đã tick, hoặc bấm 1 hàng lẻ">🧩 ${S.copying ? 'Thoát chế độ copy' : 'Chế độ copy'}</button>`);
     b.push(`<button data-a="copy" style="${btn()}">📋 Copy ${cn ? cn + ' đã chọn' : 'tất cả'}</button>`);
     b.push(`<button data-a="csv" style="${btn()}">⬇ CSV</button>`);
     if (S.view !== 'man') b.push(`<button data-a="del" style="${btn('color:var(--t-danger)')}" ${n ? '' : 'disabled'}>🗑 Xoá</button>`);
@@ -597,6 +603,8 @@
           <tbody id="dhBody"></tbody>
         </table>
       </div>
+      <style id="dhCpCss"></style>
+      <div id="dhFoot" style="display:contents"></div>
     </div>`;
   }
 
@@ -623,8 +631,10 @@
     put($('dhBar'), actions() + `<span style="color:var(--t-fg-muted);font-size:12px">${picked ? `Đã chọn ${picked} · ` : ''}${total}${tl > cap ? ` (hiện ${cap} dòng đầu)` : ''}</span>`);
     $('dhErr').textContent = S.err ? '⚠️ ' + S.err : '';
     const so = srt() || {};
-    const key = S.view + '|' + (S.view === 'mine' ? S.mode : '') + '|' + so.k + '|' + so.dir + '|' + Object.keys(xf()).sort().join(',');
+    const key = S.view + '|' + (S.view === 'mine' ? S.mode : '') + '|' + so.k + '|' + so.dir + '|' + Object.keys(xf()).sort().join(',') + '|' + (S.copying ? cpCols().join(',') : '-');
     if (S.headKey !== key) { S.headKey = key; $('dhHead').innerHTML = headHtml(); }
+    put($('dhCpCss'), cpCss());
+    put($('dhFoot'), cpFoot());
     const all = $('dhAll');
     if (all) all.checked = !!allOn;
     const cols = colSpec().length + 1;
@@ -634,10 +644,12 @@
   function headHtml() {
     const th = 'padding:6px 8px;text-align:left;white-space:nowrap';
     const so = srt();
+    const picks = S.copying ? cpCols() : [];
+    const num = c => { const i = picks.indexOf(c); return S.copying ? `<span class="dh-num" style="display:inline-grid;place-items:center;vertical-align:middle;width:18px;height:18px;margin-right:4px;border-radius:5px;font-size:11px;border:1px solid ${i < 0 ? 'var(--t-border2)' : 'var(--t-accent)'};${i < 0 ? '' : pri}">${i < 0 ? '' : i + 1}</span>` : ''; };
     const col = ({ c, label, extra }) => {
       if (!c) return `<th style="${th};${extra || ''}">${label}</th>`;
       const on = !!xf()[c], s = so && so.k === c;
-      return `<th style="${th};${extra || ''}">${label}${s ? ` <span style="color:var(--t-accent)">${so.dir > 0 ? '▲' : '▼'}</span>` : ''} <button type="button" data-fn="${c}" title="${on ? 'Đang lọc · bấm để sửa' : 'Lọc / sắp xếp'}" style="border:1px solid ${on ? 'var(--t-accent)' : 'transparent'};background:${on ? 'color-mix(in srgb,var(--t-accent) 18%,transparent)' : 'none'};color:${on ? 'var(--t-accent)' : 'var(--t-fg-subtle)'};border-radius:4px;padding:1px 3px;cursor:pointer;vertical-align:middle;line-height:0">${FUNNEL}</button></th>`;
+      return `<th ${S.copying ? `data-cp="${c}" title="Bấm để chọn / bỏ cột này khi copy"` : ''} style="${th};${extra || ''}">${num(c)}${label}${s ? ` <span style="color:var(--t-accent)">${so.dir > 0 ? '▲' : '▼'}</span>` : ''} <button type="button" data-fn="${c}" title="${on ? 'Đang lọc · bấm để sửa' : 'Lọc / sắp xếp'}" style="border:1px solid ${on ? 'var(--t-accent)' : 'transparent'};background:${on ? 'color-mix(in srgb,var(--t-accent) 18%,transparent)' : 'none'};color:${on ? 'var(--t-accent)' : 'var(--t-fg-subtle)'};border-radius:4px;padding:1px 3px;cursor:pointer;vertical-align:middle;line-height:0">${FUNNEL}</button></th>`;
     };
     return `<tr>
       <th style="${th};width:28px"><input type="checkbox" id="dhAll"></th>
@@ -866,7 +878,102 @@
     });
   }
 
+  const SEPS = { tab: ['Tab (ra cột Excel)', '\t'], bar: ['Gạch đứng |', ' | '], comma: ['Dấu phẩy', ', '], space: ['Khoảng trắng', ' '] };
+  const cpSpec = () => colSpec().filter(x => x.c);
+  function cpCols() {
+    const spec = cpSpec(), L = S.cp.cols[fk()];
+    return Array.isArray(L) ? L.filter(c => spec.some(x => x.c === c)) : [spec[0].c];
+  }
+  const cpName = c => (cpSpec().find(x => x.c === c) || {}).label || c;
+  const domRow = it => ({ k: 'D:' + it.d, it, s: null, x: null });
+  const subRow = (it, k) => { const s = k.slice(it.d.length + 1); return { k, it, s, x: s ? (it.subs || []).find(y => y.s === s) || { s, n: 0 } : null }; };
+  function cpPicked() {
+    if (flatMode()) return refine(hostsAll()).filter(o => S.ssel.has(o.k)).map(o => subRow(o.it, o.k));
+    return refine(S.items).flatMap(it => [
+      ...(S.sel.has(it.d) ? [domRow(it)] : []),
+      ...(S.view === 'mine' ? [...(S.ssel.has(it.d + '|') && !S.sel.has(it.d) ? [subRow(it, it.d + '|')] : []), ...(it.subs || []).filter(x => S.ssel.has(it.d + '|' + x.s)).map(x => subRow(it, it.d + '|' + x.s))] : []),
+    ]);
+  }
+  function cpRows() {
+    const p = cpPicked();
+    if (p.length) return { list: p, all: false };
+    return { list: flatMode() ? hosts().map(o => subRow(o.it, o.k)) : shown().map(domRow), all: true };
+  }
+  function cpVal(c, r) {
+    const it = r.it, subs = (it.subs || []).map(x => `${x.s} ${x.n}`).join(' · ');
+    const join = (...a) => a.filter(Boolean).join(' · ');
+    if (c === 'd' || c === 'h') return (r.s ? r.s + '.' : '') + it.d;
+    if (c === 'price' || c === 'hprice') return it.price || '';
+    if (c === 'sub' || c === 'hpages') return r.s == null ? String((it.subs || []).length) : r.s ? (r.x.n ? r.x.n + ' trang' : '') : 'domain gốc';
+    if (c === 'grp' || c === 'hgrp') return it.grp || '';
+    if (c === 'stt' || c === 'hstt') return (r.s == null && S.auto.includes(it.stt || '')) ? it.stt : sysName(it, r.s || '') || it.stt || '';
+    if (c === 'take' || c === 'htake') return when(it.take);
+    if (c === 'add') return when(it.add);
+    if (c === 'mtime') return when(it.chk || it.man);
+    if (c === 'chk') return when(it.chk);
+    if (c === 'subs') return subs;
+    if (c === 'mres') return join(manRes(it), subs);
+    if (c === 'qst') return it.st === 'run' ? 'đang kiểm' : 'chờ kiểm';
+    if (c === 'why') return join(it.reason, subs);
+    if (c === 'err') return it.reason || '';
+    if (c === 'left') return left(it).replace(/<[^>]*>/g, '').trim();
+    return '';
+  }
+  const cpClean = v => String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' ').trim();
+  const trKey = tr => { const k = tr.querySelector('.dh-sck'); if (k) return k.dataset.k; const it = tr.dataset.i != null && shown()[Number(tr.dataset.i)]; return it ? 'D:' + it.d : ''; };
+  function cpOne(tr) {
+    const k = trKey(tr);
+    if (!k) return null;
+    const d = k.startsWith('D:') ? k.slice(2) : k.slice(0, k.indexOf('|'));
+    const it = S.items.find(x => x.d === d);
+    return it ? (k.startsWith('D:') ? domRow(it) : subRow(it, k)) : null;
+  }
+  async function cpDo(list) {
+    const cols = cpCols();
+    if (!cols.length) { say('Chưa chọn cột nào, bấm tên cột để chọn', '#d29922'); return; }
+    if (!list.length) { say('Không có hàng nào để copy', '#d29922'); return; }
+    const sep = SEPS[S.cp.sep][1];
+    const lines = list.map(r => cols.map(c => cpClean(cpVal(c, r))).join(sep));
+    if (S.cp.head) lines.unshift(cols.map(cpName).join(sep));
+    try { await navigator.clipboard.writeText(lines.join('\n')); } catch (e) { fail('Không copy được: ' + e.message); return; }
+    const ks = new Set(list.map(r => r.k));
+    const trs = [...root.querySelectorAll('#dhBody tr')].filter(tr => ks.has(trKey(tr)));
+    trs.forEach(tr => tr.classList.add('dh-fl'));
+    setTimeout(() => trs.forEach(tr => tr.classList.remove('dh-fl')), 700);
+    say(`Đã copy ${list.length} hàng × ${cols.map(cpName).join(' → ')}`);
+  }
+  function cpSave() {
+    const n = S.cpDirty = ++S.cpN;
+    clearTimeout(S.cpT);
+    S.cpT = setTimeout(async () => {
+      try { await api('copycfg', S.cp); } catch (e) { fail('Chưa lưu được lựa chọn copy: ' + e.message); }
+      if (S.cpDirty === n) S.cpDirty = 0;
+    }, 400);
+  }
+  function cpToggle(c) {
+    const L = cpCols(), i = L.indexOf(c);
+    if (i < 0) L.push(c); else L.splice(i, 1);
+    S.cp.cols[fk()] = L;
+    cpSave();
+    draw();
+  }
+  function cpFoot() {
+    if (!S.copying) return '';
+    const { list, all } = cpRows(), cols = cpCols();
+    return `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:8px 12px;border:1px solid var(--t-accent);border-radius:8px;background:var(--t-subtle);font-size:12px;color:var(--t-fg)"><b>${all ? `Tất cả ${list.length} ${flatMode() ? 'host' : 'domain'} đang hiện` : `${list.length} hàng đã chọn`}</b><span>× ${cols.length ? cols.map(c => esc(cpName(c))).join(' → ') : 'chưa chọn cột'}</span><select class="dh-sep" style="${btn('padding:5px 8px')}" title="Ngăn cách giữa các cột">${Object.entries(SEPS).map(([k, v]) => `<option value="${k}" ${S.cp.sep === k ? 'selected' : ''}>${v[0]}</option>`).join('')}</select><label style="display:inline-flex;gap:4px;align-items:center;cursor:pointer"><input type="checkbox" class="dh-cphead" ${S.cp.head ? 'checked' : ''}> Kèm tên cột</label><button data-a="cpgo" style="${btn(pri)}" ${cols.length && list.length ? '' : 'disabled'}>📋 Copy</button><button data-a="cpnone" style="${btn()}" ${cols.length ? '' : 'disabled'}>Bỏ chọn cột</button><span style="color:var(--t-fg-muted)">Bấm tên cột để chọn theo thứ tự · bấm vào 1 hàng để copy riêng hàng đó</span></div>`;
+  }
+  function cpCss() {
+    if (!S.copying) return '';
+    const spec = colSpec(), at = cpCols().map(c => spec.findIndex(x => x.c === c) + 2);
+    return '#dhBody tr{cursor:copy}#dhHead th[data-cp]{cursor:pointer;user-select:none}#dhHead th[data-cp]:hover{background:color-mix(in srgb,var(--t-accent) 22%,var(--t-subtle))}'
+      + at.map(i => `#dhHead th:nth-child(${i}){background:color-mix(in srgb,var(--t-accent) 30%,var(--t-subtle)) !important}#dhBody td:nth-child(${i}){background:color-mix(in srgb,var(--t-accent) 12%,var(--t-subtle));box-shadow:inset 1px 0 0 var(--t-accent),inset -1px 0 0 var(--t-accent)}`).join('')
+      + '#dhBody tr.dh-fl>td{background:color-mix(in srgb,var(--t-success) 40%,var(--t-subtle)) !important}';
+  }
+
   async function run(a) {
+    if (a === 'cpmode') { S.copying = !S.copying; popClose(); draw(); return; }
+    if (a === 'cpgo') { cpDo(cpRows().list); return; }
+    if (a === 'cpnone') { S.cp.cols[fk()] = []; cpSave(); draw(); return; }
     if (a === 'manual') { manOpen(); return; }
     if (a === 'batches') { batchOpen(); return; }
     if (a === 'recv') { const b = selBatch(); if (b) recvOpen(b); return; }
@@ -932,6 +1039,17 @@
       if (v) { if (S.view !== v.dataset.v) { popClose(); S.view = v.dataset.v; S.sel.clear(); S.ssel.clear(); labClose(); S.last = null; S.items = []; draw(); load(); } return; }
       const fn = e.target.closest('[data-fn]');
       if (fn) { if (P && P.c === fn.dataset.fn) popClose(); else popOpen(fn.dataset.fn, fn); return; }
+      if (S.copying) {
+        const cth = e.target.closest('th[data-cp]');
+        if (cth) { cpToggle(cth.dataset.cp); return; }
+        const tr = e.target.closest('#dhBody tr');
+        if (tr && !e.target.closest('input,button,select,label,td:first-child') || tr && e.target.closest('a')) {
+          e.preventDefault();
+          const r = cpOne(tr);
+          if (r) cpDo([r]);
+          return;
+        }
+      }
       const a = e.target.closest('[data-a]');
       if (a && !a.disabled) { run(a.dataset.a); return; }
       const md = e.target.closest('[data-mode]');
@@ -983,6 +1101,8 @@
     root.addEventListener('keydown', e => { if (e.target.id === 'dhWant' && e.key === 'Enter') { e.preventDefault(); wantSave(); } });
     root.addEventListener('change', e => {
       if (e.target.classList.contains('dh-tag')) { setTag(e.target.dataset.f, [e.target.dataset.d], e.target.value); return; }
+      if (e.target.classList.contains('dh-sep')) { S.cp.sep = e.target.value; cpSave(); draw(); return; }
+      if (e.target.classList.contains('dh-cphead')) { S.cp.head = e.target.checked; cpSave(); draw(); return; }
       if (e.target.classList.contains('dh-bulk')) {
         const v = e.target.value;
         if (!v) return;
