@@ -1324,7 +1324,7 @@
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
     };
     const close = () => { document.removeEventListener('keydown', onKey, true); ov.remove(); };
-    const pick = h => { close(); onPick('https://' + h); };
+    const pick = h => { close(); onPick(h); };
     document.addEventListener('keydown', onKey, true);
     const tag = (f, v) => v ? `<span style="display:inline-block;max-width:150px;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:600;white-space:nowrap;border:1px solid ${tagLine(f, v)};background:${tagBg(f, v)}">${esc(v)}</span>` : '<span style="color:var(--t-fg-subtle)">—</span>';
     const autoOf = it => S.auto.includes(it.stt || '');

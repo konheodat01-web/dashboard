@@ -16466,7 +16466,7 @@ function wstRenderRedirect301Table() {
       '<td style="padding:10px;">' + (cmd.createdAt || '—') + (cmd.derived ? '<div style="font-size:10px;color:var(--t-fg-muted);margin-top:2px" title="Web 301 thêm ở Link quan trọng (nút + 301)">từ Link quan trọng</div>' : '') + '</td>' +
       '<td style="padding:10px;word-break:break-all;">' + siteUrlGoc + '</td>' +
       '<td style="padding:10px;word-break:break-all;">' + wst301Esc(wst301Host(wst301SrcOf(w, cmd, srcMap)) || '—') + '</td>' +
-      '<td style="padding:10px;word-break:break-all;"><a href="' + cmd.destUrl + '" target="_blank" style="color:var(--blue);text-decoration:none;">' + cmd.destUrl + '</a>' + (window.BUD ? BUD.iconHost(cmd.destUrl) : '') + warnIcon + (cmd.type === 'merge' ? '<div style="font-size:10px;color:#a371f7;margin-top:2px" title="Lệnh gộp site: trỏ mọi domain của site này về domain đang chạy của site đích">🔀 gộp vào ' + wst301Esc(cmd.intoBrand || '') + (cmd.split ? ' · đã tách' : '') + '</div>' : '') + (pd ? '<div style="font-size:10px;color:#f2a154;margin-top:2px" title="Lên lại sau khi lệnh tới ' + wst301Esc(wst301Host(pd)) + ' bị fail">↻ thay cho ' + wst301Esc(wst301Host(pd)) + '</div>' : '') + (rmNames && !isRunning ? '<div style="font-size:10px;color:var(--t-fg-muted);margin-top:2px">đã gỡ: ' + rmNames + '</div>' : '') + '</td>' +
+      '<td style="padding:10px;word-break:break-all;"><a href="https://' + wst301Esc(normalizeUrl(cmd.destUrl)) + '" target="_blank" style="color:var(--blue);text-decoration:none;">' + wst301Esc(normalizeUrl(cmd.destUrl)) + '</a>' + (window.BUD ? BUD.iconHost(cmd.destUrl) : '') + warnIcon + (cmd.type === 'merge' ? '<div style="font-size:10px;color:#a371f7;margin-top:2px" title="Lệnh gộp site: trỏ mọi domain của site này về domain đang chạy của site đích">🔀 gộp vào ' + wst301Esc(cmd.intoBrand || '') + (cmd.split ? ' · đã tách' : '') + '</div>' : '') + (pd ? '<div style="font-size:10px;color:#f2a154;margin-top:2px" title="Lên lại sau khi lệnh tới ' + wst301Esc(wst301Host(pd)) + ' bị fail">↻ thay cho ' + wst301Esc(wst301Host(pd)) + '</div>' : '') + (rmNames && !isRunning ? '<div style="font-size:10px;color:var(--t-fg-muted);margin-top:2px">đã gỡ: ' + rmNames + '</div>' : '') + '</td>' +
       '<td style="padding:10px;text-align:center;">' +
         '<span style="padding:3px 8px;border-radius:12px;font-size:10px;font-weight:700;background:' + statusBg + ';color:' + statusColor + ';">' +
           (goingOff ? 'Đang gỡ lệnh' : cmd.status) +
@@ -16487,7 +16487,7 @@ function wstRenderRedirect301Table() {
 function wstCreateRedirect301(noTpl, extra) {
   if (!_wst301ActiveSiteId) return;
   const destInput = document.getElementById('wst301DestUrl');
-  const destUrl = destInput ? destInput.value.trim() : '';
+  const destUrl = destInput ? normalizeUrl(destInput.value) : '';
 
   if (!destUrl) {
     alert("Vui lòng điền website đích!");
@@ -17199,7 +17199,7 @@ function wstSubmitBulk301() {
   
   _wstSelected.forEach(wsId => {
     const site = getWstSite(wsId);
-    const destUrl = lines[i];
+    const destUrl = normalizeUrl(lines[i] || '');
     
     if (site && destUrl) {
       site.redirectCommands = site.redirectCommands || [];
