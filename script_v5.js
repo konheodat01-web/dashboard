@@ -1394,7 +1394,7 @@ function showPage(name) {
   if (name === 'staff' && typeof renderStaffList === 'function') renderStaffList();
   if (name === 'tasks' && typeof renderTasksOverview === 'function') renderTasksOverview(); checkAndResetRecurringTasks(); renderRecurringTasks();
   if (name === 'recurring' && typeof renderRecurringTasks === 'function') renderRecurringTasks();
-  if (name === 'wstrack' && typeof renderWsTrack === 'function') renderWsTrack();
+  if (name === 'wstrack' && typeof renderWsTrack === 'function') { if (_wstMode === 'budget' && window.BUD) BUD.enter(); renderWsTrack(); }
   if (name === 'seoaudit' && typeof saInit === 'function') saInit();
   if (name === 'kwbank' && typeof kbInit === 'function') kbInit();
   if (name === 'domainhunt' && typeof dhInit === 'function') dhInit();
