@@ -135,6 +135,7 @@
     } catch (e) { fail(e); }
   }
 
+  const priceTxt = it => (String(it.price || '').replace(/,/g, '').match(/\d+(\.\d+)?/) || [''])[0];
   const priceNum = it => { const m = String(it.price || '').replace(/,/g, '').match(/[\d.]+/); return m ? Number(m[0]) : null; };
   const pad = n => String(n).padStart(2, '0');
   const hourKey = t => { if (!t) return '(Trống)'; const d = new Date(t); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:00–${pad(d.getHours() + 1 > 23 ? 0 : d.getHours() + 1)}:00`; };
@@ -142,7 +143,7 @@
   const leftKey = it => { const h = Math.floor(leftMs(it) / 3600000); return h < 1 ? 'còn dưới 1 giờ' : `còn ${h} giờ`; };
   const COLS = {
     d: { label: 'Domain', kind: 'text', key: it => it.d, sort: it => it.d },
-    price: { label: 'Giá', kind: 'num', key: it => it.price ? it.price + (it.premium ? ' · premium' : '') : (it.premium ? '(Trống) · premium' : '(Trống)'), sort: priceNum },
+    price: { label: 'Giá', kind: 'num', key: it => priceTxt(it) ? priceTxt(it) + (it.premium ? ' · premium' : '') : (it.premium ? '(Trống) · premium' : '(Trống)'), sort: priceNum },
     sub: { label: 'Sub', kind: 'num', key: it => String((it.subs || []).length), sort: it => (it.subs || []).length },
     why: { label: 'Lý do · subdomain có nội dung', kind: 'text', key: it => it.reason || '(Trống)', sort: it => it.reason || '' },
     chk: { label: 'Kiểm lúc', kind: 'time', key: it => hourKey(it.chk), sort: it => it.chk || 0 },
@@ -356,7 +357,7 @@
     return `<tr class="${on ? 'dh-on' : ''}" style="border-top:1px solid var(--t-border);${on ? 'background:color-mix(in srgb,var(--t-accent) 12%,transparent)' : ''}">
       <td style="padding:5px 8px;width:28px"><input type="checkbox" class="dh-sck" data-k="${esc(o.k)}" data-hi="${i}" ${on ? 'checked' : ''}></td>
       <td style="padding:5px 8px;white-space:nowrap"><a href="${esc(wb(o.x ? o.x.s : '', it.d))}" target="_blank" rel="noopener" style="text-decoration:none;${o.x ? 'color:var(--t-accent)' : 'color:var(--t-fg);font-weight:600'}">${o.x ? esc(o.x.s) + `<span style="color:var(--t-fg-muted)">.${esc(it.d)}</span>` : esc(it.d)}</a></td>
-      <td style="padding:5px 8px;white-space:nowrap">${esc(it.price || '')}</td>
+      <td style="padding:5px 8px;white-space:nowrap">${esc(priceTxt(it))}</td>
       <td style="padding:5px 8px;text-align:center;color:var(--t-fg-muted);font-size:12px;white-space:nowrap">${o.x ? (o.x.n ? o.x.n + ' trang' : '—') : 'domain gốc'}</td>
       <td style="padding:4px 8px">${tagSel('grp', it)}</td><td style="padding:4px 8px">${sttCell(it, o.x ? o.x.s : '')}</td>
       <td style="padding:5px 8px;white-space:nowrap;color:var(--t-fg-muted);font-size:11px">${when(it.take)}</td>
@@ -406,7 +407,7 @@
     return `<tr data-i="${i}" class="${on ? 'dh-on' : ''}" style="border-top:1px solid var(--t-border);${on ? 'background:color-mix(in srgb,var(--t-accent) 10%,transparent)' : ''}">
       <td style="padding:6px 8px;width:28px"><input type="checkbox" class="dh-ck" data-i="${i}" ${on ? 'checked' : ''}></td>
       <td style="padding:6px 8px;font-weight:600;white-space:nowrap">${tg}<a href="${esc(wb('', it.d))}" target="_blank" rel="noopener" style="color:var(--t-fg);text-decoration:none">${esc(it.d)}</a>${it.ex ? ' <span title="Phá lệ: không đạt nhưng bạn giữ lại" style="padding:1px 6px;border-radius:8px;background:color-mix(in srgb,var(--t-warn) 20%,transparent);color:var(--t-warn);font-size:11px;font-weight:400">phá lệ</span>' : ''}${kw.size ? ` <span class="dh-kw" title="Đạt nhờ có sub mong muốn" style="padding:1px 6px;border-radius:8px;background:color-mix(in srgb,var(--t-success) 18%,transparent);color:var(--t-success);font-size:11px;font-weight:400">🎯 ${esc([...kw].join(', '))}</span>` : ''}</td>
-      <td style="padding:6px 8px;white-space:nowrap">${esc(it.price || '')}${it.premium ? ' <span style="padding:1px 6px;border-radius:8px;background:color-mix(in srgb,var(--t-done) 18%,transparent);color:var(--t-done);font-size:11px">premium</span>' : ''}</td>
+      <td style="padding:6px 8px;white-space:nowrap">${esc(priceTxt(it))}${it.premium ? ' <span style="padding:1px 6px;border-radius:8px;background:color-mix(in srgb,var(--t-done) 18%,transparent);color:var(--t-done);font-size:11px">premium</span>' : ''}</td>
       <td style="padding:6px 8px;text-align:center">${S.view === 'queue' ? '' : (it.subs || []).length}</td>
       ${mine ? `<td style="padding:4px 8px">${tagSel('grp', it)}</td><td style="padding:4px 8px">${sttCell(it, null)}</td>` : `<td style="padding:6px 8px">${info}</td>`}
       <td style="padding:6px 8px;white-space:nowrap;color:var(--t-fg-muted);font-size:11px">${when(t)}</td>${S.view === 'fail' ? `
@@ -660,7 +661,7 @@
   function csvOut(list) {
     const cell = v => { const s = String(v == null ? '' : v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
     const head = ['domain', 'gia', 'premium', 'so_sub', 'subdomain', 'ly_do', 'kiem_luc', 'nhan_luc', 'nhom', 'trang_thai'];
-    const body = list.map(it => [it.d, it.price, it.premium ? 'premium' : '', (it.subs || []).length, (it.subs || []).map(x => `${x.s}.${it.d} (${x.n})`).join(' | '), it.reason || '', when(it.chk), when(it.take), it.grp || '', it.stt || '']);
+    const body = list.map(it => [it.d, priceTxt(it), it.premium ? 'premium' : '', (it.subs || []).length, (it.subs || []).map(x => `${x.s}.${it.d} (${x.n})`).join(' | '), it.reason || '', when(it.chk), when(it.take), it.grp || '', it.stt || '']);
     const blob = new Blob(['﻿' + [head, ...body].map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -903,7 +904,7 @@
     const it = r.it, subs = (it.subs || []).map(x => `${x.s} ${x.n}`).join(' · ');
     const join = (...a) => a.filter(Boolean).join(' · ');
     if (c === 'd' || c === 'h') return (r.s ? r.s + '.' : '') + it.d;
-    if (c === 'price' || c === 'hprice') return it.price || '';
+    if (c === 'price' || c === 'hprice') return priceTxt(it);
     if (c === 'sub' || c === 'hpages') return r.s == null ? String((it.subs || []).length) : r.s ? (r.x.n ? r.x.n + ' trang' : '') : 'domain gốc';
     if (c === 'grp' || c === 'hgrp') return it.grp || '';
     if (c === 'stt' || c === 'hstt') return (r.s == null && S.auto.includes(it.stt || '')) ? it.stt : sysName(it, r.s || '') || it.stt || '';
@@ -1174,7 +1175,7 @@
       $('#dhPickInfo').textContent = `${out.length} URL${out.length > cap ? ` (hiện ${cap} dòng đầu)` : ''}${hid ? ` · đang ẩn ${hid} URL đang / từng dùng` : ''} · bấm vào 1 dòng để chọn`;
       $('#dhPickBody').innerHTML = out.slice(0, cap).map(r => `<tr data-h="${esc(r.h)}" tabindex="0" title="Chọn https://${esc(r.h)}" style="border-top:1px solid var(--t-border)">
         <td style="padding:6px 8px;white-space:nowrap;${r.s ? 'padding-left:24px' : 'font-weight:600'}">${r.s ? `<span style="color:var(--t-accent)">${esc(r.s)}</span><span style="color:var(--t-fg-muted)">.${esc(r.it.d)}</span>` : esc(r.h)}</td>
-        <td style="padding:6px 8px;white-space:nowrap">${esc(r.it.price || '')}</td>
+        <td style="padding:6px 8px;white-space:nowrap">${esc(priceTxt(r.it))}</td>
         <td style="padding:6px 8px;white-space:nowrap;color:var(--t-fg-muted);font-size:12px">${r.s ? (r.x.n ? r.x.n + ' trang' : '—') : 'domain gốc'}</td>
         <td style="padding:6px 8px">${tag('grp', r.it.grp || '')}</td>
         <td style="padding:6px 8px">${sttHtml(r)}${f301Note(r.it, r.s)}</td>
