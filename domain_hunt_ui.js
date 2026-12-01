@@ -10,10 +10,17 @@
     ['queue', '⏳ Hàng chờ kiểm', 'Đang chờ / đang kiểm Wayback'],
     ['fail', '✖ Không đạt', 'Không đủ 3–5 subdomain có nội dung · tự xoá khỏi danh sách sau 48 giờ nếu không phá lệ · tool vẫn nhớ, nhập CSV lần sau tự bỏ qua (Nhập thủ công thì vẫn kiểm)'],
     ['err', '⚠️ Lỗi', 'Wayback lỗi, tự kiểm lại sau 30 phút (tối đa 3 lần)'],
+    ['age', '🕰 Hàng chờ aged', 'Aged domain bạn dán vào kèm giá, chọn rồi thêm vào Kho domain'],
   ];
+  const TOPS = [['sub', '🔗 Domain sub', ['pass', 'man', 'queue', 'fail', 'err'], 'pass'], ['aged', '🕰 Aged domain', ['age'], 'age'], ['kho', '📦 Kho domain', ['mine'], 'mine']];
+  const topOf = v => (TOPS.find(t => t[2].includes(v)) || TOPS[0])[0];
+  const kindName = it => it.kind === 'aged' ? 'Aged domain' : 'Domain sub';
+  const kindTag = it => `<span style="display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:600;white-space:nowrap;border:1px solid ${it.kind === 'aged' ? 'var(--t-done)' : 'var(--t-accent)'};background:color-mix(in srgb,${it.kind === 'aged' ? 'var(--t-done)' : 'var(--t-accent)'} 16%,transparent)">${it.kind === 'aged' ? '🕰 Aged' : '🔗 Sub'}</span>`;
   const S = { view: 'pass', q: '', items: [], counts: {}, worker: {}, opt: {}, sel: new Set(), last: null, timer: null, seq: 0, busy: false, xfs: {}, sorts: { fail: { k: 'chk', dir: -1 } }, headKey: '', skew: 0, open: new Set(), ssel: new Set(), labels: { grp: [], stt: [] }, colors: { grp: {}, stt: {} }, mode: 'tree', lastH: null, wants: [], sys: { used: 'Đã sử dụng', past: 'Từng dùng' }, usage: [], auto: [], fixed: [], recv: [], copying: false, cp: { cols: {}, sep: 'tab', head: false }, cpDirty: 0, cpN: 0 };
   const SENT = 'Đã gửi';
   try { const m = localStorage.getItem('dhMode'); if (['tree', 'sub', 'all'].includes(m)) S.mode = m; } catch (e) {}
+  S.lastOf = { sub: 'pass' };
+  try { const v = localStorage.getItem('dhView'); if (VIEWS.some(x => x[0] === v)) { S.view = v; S.lastOf[topOf(v)] = v; } } catch (e) {}
   const MODES = [['tree', '🌳 Theo domain'], ['sub', '🔗 Chỉ subdomain'], ['all', '📋 Tất cả (gốc + sub)']];
   const flatMode = () => S.view === 'mine' && S.mode !== 'tree';
   const fk = () => S.view + (S.view === 'mine' ? (flatMode() ? ':flat' : ':tree') : '');
@@ -157,19 +164,24 @@
     take: { label: 'Nhận lúc', kind: 'time', key: it => hourKey(it.take), sort: it => it.take || 0 },
     add: { label: 'Thêm lúc', kind: 'time', key: it => hourKey(it.add), sort: it => it.add || 0 },
     mtime: { label: 'Kiểm lúc', kind: 'time', key: it => hourKey(it.chk || it.man), sort: it => it.chk || it.man || 0 },
+    kind: { label: 'Dạng', kind: 'text', key: it => kindName(it), sort: it => kindName(it) },
     h: { label: 'Host', kind: 'text', key: o => o.h, sort: o => o.h },
     hprice: { label: 'Giá', kind: 'num', key: o => COLS.price.key(o.it), sort: o => priceNum(o.it) },
     hpages: { label: 'Số trang', kind: 'num', key: o => o.x ? (o.x.n ? o.x.n + ' trang' : '—') : 'domain gốc', sort: o => o.x ? o.x.n : -1 },
     hgrp: { label: 'Nhóm', kind: 'text', key: o => o.it.grp || '(Trống)', sort: o => o.it.grp || '' },
     hstt: { label: 'Trạng thái', kind: 'text', key: o => sysName(o.it, o.x ? o.x.s : '') || o.it.stt || '(Trống)', sort: o => sysName(o.it, o.x ? o.x.s : '') || o.it.stt || '' },
     htake: { label: 'Nhận lúc', kind: 'time', key: o => hourKey(o.it.take), sort: o => o.it.take || 0 },
+    hkind: { label: 'Dạng', kind: 'text', key: o => kindName(o.it), sort: o => kindName(o.it) },
   };
   function manRes(it) { return it.st === 'q' ? 'chờ kiểm' : it.st === 'run' ? 'đang kiểm' : it.st === 'err' ? 'lỗi' : it.st === 'pass' ? 'đủ tiêu chí' : 'chưa đủ tiêu chí'; }
   const INFO = { pass: 'subs', man: 'mres', queue: 'qst', fail: 'why', err: 'err' };
   function colSpec() {
     const flat = flatMode(), v = S.view;
-    const out = [{ c: flat ? 'h' : 'd', label: flat ? 'Host' : 'Domain' }, { c: flat ? 'hprice' : 'price', label: 'Giá' },
-      { c: flat ? 'hpages' : v === 'queue' ? null : 'sub', label: flat ? 'Số trang' : 'Sub', extra: 'text-align:center' }];
+    if (v === 'age') return [{ c: 'd', label: 'Domain' }, { c: 'price', label: 'Giá' }, { c: 'add', label: 'Thêm lúc' }];
+    const out = [{ c: flat ? 'h' : 'd', label: flat ? 'Host' : 'Domain' }];
+    if (v === 'mine') out.push({ c: flat ? 'hkind' : 'kind', label: 'Dạng' });
+    out.push({ c: flat ? 'hprice' : 'price', label: 'Giá' },
+      { c: flat ? 'hpages' : v === 'queue' ? null : 'sub', label: flat ? 'Số trang' : 'Sub', extra: 'text-align:center' });
     if (v === 'mine') out.push({ c: flat ? 'hgrp' : 'grp', label: 'Nhóm' }, { c: flat ? 'hstt' : 'stt', label: 'Trạng thái' });
     else out.push({ c: INFO[v], label: v === 'man' ? 'Kết quả kiểm subdomain (số trang)' : v === 'queue' ? 'Trạng thái' : v === 'err' ? 'Lỗi' : v === 'fail' ? COLS.why.label : 'Subdomain có nội dung (số trang)' });
     out.push({ c: v === 'mine' ? (flat ? 'htake' : 'take') : v === 'queue' ? 'add' : v === 'man' ? 'mtime' : 'chk', label: v === 'mine' ? 'Nhận lúc' : v === 'queue' ? 'Thêm lúc' : 'Kiểm lúc' });
@@ -348,7 +360,7 @@
     else parts.push('💤 Hàng chờ trống, tải CSV lên để kiểm tiếp');
     parts.push(`Hàng chờ ${qn}`);
     if (w.last) parts.push(`vừa xong ${esc(w.last.d)} → ${{ pass: 'đạt', fail: 'không đạt', err: 'lỗi' }[w.last.st] || w.last.st} (${when(w.last.at)})`);
-    if (S.view === 'mine') parts.push(S.usage.length ? '🔀 Đối chiếu 301: ' + S.usage.map(u => `${esc(u.l)} ${when(u.at)}`).join(', ') : '🔀 Chưa có tài khoản nào gửi danh sách 301 (mở Dashboard là tự gửi)');
+    if (S.view === 'mine') return S.usage.length ? '🔀 Đối chiếu 301: ' + S.usage.map(u => `${esc(u.l)} ${when(u.at)}`).join(', ') : '🔀 Chưa có tài khoản nào gửi danh sách 301 (mở Dashboard là tự gửi)';
     return parts.join(' · ');
   }
 
@@ -357,6 +369,7 @@
     return `<tr class="${on ? 'dh-on' : ''}" style="border-top:1px solid var(--t-border);${on ? 'background:color-mix(in srgb,var(--t-accent) 12%,transparent)' : ''}">
       <td style="padding:5px 8px;width:28px"><input type="checkbox" class="dh-sck" data-k="${esc(o.k)}" data-hi="${i}" ${on ? 'checked' : ''}></td>
       <td style="padding:5px 8px;white-space:nowrap"><a href="${esc(wb(o.x ? o.x.s : '', it.d))}" target="_blank" rel="noopener" style="text-decoration:none;${o.x ? 'color:var(--t-accent)' : 'color:var(--t-fg);font-weight:600'}">${o.x ? esc(o.x.s) + `<span style="color:var(--t-fg-muted)">.${esc(it.d)}</span>` : esc(it.d)}</a></td>
+      <td style="padding:5px 8px">${kindTag(it)}</td>
       <td style="padding:5px 8px;white-space:nowrap">${esc(priceTxt(it))}</td>
       <td style="padding:5px 8px;text-align:center;color:var(--t-fg-muted);font-size:12px;white-space:nowrap">${o.x ? (o.x.n ? o.x.n + ' trang' : '—') : 'domain gốc'}</td>
       <td style="padding:4px 8px">${tagSel('grp', it)}</td><td style="padding:4px 8px">${sttCell(it, o.x ? o.x.s : '')}</td>
@@ -364,7 +377,18 @@
     </tr>`;
   }
 
+  function ageRow(it, i) {
+    const on = S.sel.has(it.d);
+    return `<tr data-i="${i}" class="${on ? 'dh-on' : ''}" style="border-top:1px solid var(--t-border);${on ? 'background:color-mix(in srgb,var(--t-accent) 10%,transparent)' : ''}">
+      <td style="padding:6px 8px;width:28px"><input type="checkbox" class="dh-ck" data-i="${i}" ${on ? 'checked' : ''}></td>
+      <td style="padding:6px 8px;font-weight:600;white-space:nowrap"><a href="${esc(wb('', it.d))}" target="_blank" rel="noopener" style="color:var(--t-fg);text-decoration:none">${esc(it.d)}</a></td>
+      <td style="padding:6px 8px;white-space:nowrap">${priceTxt(it) ? esc(priceTxt(it)) : '<span style="color:var(--t-warn)">chưa có giá</span>'}</td>
+      <td style="padding:6px 8px;white-space:nowrap;color:var(--t-fg-muted);font-size:11px">${when(it.add)}</td>
+    </tr>`;
+  }
+
   function rowHtml(it, i) {
+    if (S.view === 'age') return ageRow(it, i);
     const on = S.sel.has(it.d);
     const kw = new Set(it.kw || []);
     const subs = (it.subs || []).map(x => `<a href="${esc(wb(x.s, it.d))}" target="_blank" rel="noopener" style="color:var(--t-accent);text-decoration:none${kw.has(x.s) ? ';font-weight:700' : ''}">${kw.has(x.s) ? '🎯 ' : ''}${esc(x.s)}</a><span style="color:var(--t-fg-muted)"> ${x.n}</span>`).join(' · ');
@@ -390,7 +414,7 @@
     const rootRow = opened ? `<tr class="${ron ? 'dh-on' : ''}" style="background:${ron ? 'color-mix(in srgb,var(--t-accent) 12%,transparent)' : 'var(--t-subtle)'}">
       <td></td>
       <td style="padding:4px 8px 4px 30px;white-space:nowrap"><label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" class="dh-sck" data-k="${esc(rk)}" ${ron ? 'checked' : ''}><a href="${esc(wb('', it.d))}" target="_blank" rel="noopener" style="color:var(--t-fg);text-decoration:none;font-weight:600">${esc(it.d)}</a></label></td>
-      <td></td>
+      <td></td><td></td>
       <td style="padding:4px 8px;text-align:center;color:var(--t-fg-muted);font-size:12px;white-space:nowrap">domain gốc</td>
       <td></td><td style="padding:4px 8px">${sysBadge(it, '')}</td><td></td>
     </tr>` : '';
@@ -399,14 +423,15 @@
       return `<tr class="${son ? 'dh-on' : ''}" style="background:${son ? 'color-mix(in srgb,var(--t-accent) 12%,transparent)' : 'var(--t-subtle)'}">
       <td></td>
       <td style="padding:4px 8px 4px 30px;white-space:nowrap"><label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" class="dh-sck" data-k="${esc(k)}" ${son ? 'checked' : ''}><a href="${esc(wb(x.s, it.d))}" target="_blank" rel="noopener" style="color:var(--t-accent);text-decoration:none">${esc(x.s)}<span style="color:var(--t-fg-muted)">.${esc(it.d)}</span></a></label></td>
-      <td></td>
+      <td></td><td></td>
       <td style="padding:4px 8px;text-align:center;color:var(--t-fg-muted);font-size:12px;white-space:nowrap">${x.n ? x.n + ' trang' : '—'}</td>
       <td></td><td style="padding:4px 8px">${sysBadge(it, x.s)}</td><td></td>
     </tr>`;
     }).join('') : '');
     return `<tr data-i="${i}" class="${on ? 'dh-on' : ''}" style="border-top:1px solid var(--t-border);${on ? 'background:color-mix(in srgb,var(--t-accent) 10%,transparent)' : ''}">
       <td style="padding:6px 8px;width:28px"><input type="checkbox" class="dh-ck" data-i="${i}" ${on ? 'checked' : ''}></td>
-      <td style="padding:6px 8px;font-weight:600;white-space:nowrap">${tg}<a href="${esc(wb('', it.d))}" target="_blank" rel="noopener" style="color:var(--t-fg);text-decoration:none">${esc(it.d)}</a>${it.ex ? ' <span title="Phá lệ: không đạt nhưng bạn giữ lại" style="padding:1px 6px;border-radius:8px;background:color-mix(in srgb,var(--t-warn) 20%,transparent);color:var(--t-warn);font-size:11px;font-weight:400">phá lệ</span>' : ''}${kw.size ? ` <span class="dh-kw" title="Đạt nhờ có sub mong muốn" style="padding:1px 6px;border-radius:8px;background:color-mix(in srgb,var(--t-success) 18%,transparent);color:var(--t-success);font-size:11px;font-weight:400">🎯 ${esc([...kw].join(', '))}</span>` : ''}</td>
+      <td style="padding:6px 8px;font-weight:600;white-space:nowrap">${tg}<a href="${esc(wb('', it.d))}" target="_blank" rel="noopener" style="color:var(--t-fg);text-decoration:none">${esc(it.d)}</a>${it.ex ? ' <span title="Phá lệ: không đạt nhưng bạn giữ lại" style="padding:1px 6px;border-radius:8px;background:color-mix(in srgb,var(--t-warn) 20%,transparent);color:var(--t-warn);font-size:11px;font-weight:400">phá lệ</span>' : ''}${kw.size ? ` <span class="dh-kw" title="Đạt nhờ có sub mong muốn" style="padding:1px 6px;border-radius:8px;background:color-mix(in srgb,var(--t-success) 18%,transparent);color:var(--t-success);font-size:11px;font-weight:400">🎯 ${esc([...kw].join(', '))}</span>` : ''}</td>${mine ? `
+      <td style="padding:6px 8px">${kindTag(it)}</td>` : ''}
       <td style="padding:6px 8px;white-space:nowrap">${esc(priceTxt(it))}${it.premium ? ' <span style="padding:1px 6px;border-radius:8px;background:color-mix(in srgb,var(--t-done) 18%,transparent);color:var(--t-done);font-size:11px">premium</span>' : ''}</td>
       <td style="padding:6px 8px;text-align:center">${S.view === 'queue' ? '' : (it.subs || []).length}</td>
       ${mine ? `<td style="padding:4px 8px">${tagSel('grp', it)}</td><td style="padding:4px 8px">${sttCell(it, null)}</td>` : `<td style="padding:6px 8px">${info}</td>`}
@@ -533,7 +558,8 @@
     const n = S.sel.size;
     const b = [];
     if (S.view === 'pass') b.push(`<button data-a="take" style="${btn(pri)}" ${n ? '' : 'disabled'}>✅ Nhận ${n || ''} domain → Kho của tôi</button>`);
-    if (S.view === 'mine' || S.view === 'man') b.push(`<button data-a="manual" style="${btn(S.view === 'mine' ? pri : '')}">＋ Nhập thủ công</button>`);
+    if (S.view === 'age') b.push(`<button data-a="take" style="${btn(pri)}" ${n ? '' : 'disabled'}>📦 Thêm ${n || ''} domain vào Kho domain</button>`);
+    if (S.view === 'pass' || S.view === 'man') b.push(`<button data-a="manual" style="${btn()}">＋ Nhập thủ công</button>`);
     if (S.view === 'man') {
       b.push(`<button data-a="confirm" style="${btn(pri)}" ${n ? '' : 'disabled'}>✅ Xác nhận ${n || ''} domain → Kho của tôi</button>`);
       b.push(`<button data-a="recheck" style="${btn()}" ${n ? '' : 'disabled'}>🔁 Kiểm lại</button>`);
@@ -544,7 +570,9 @@
       const tn = flat ? rootsPicked().length : n;
       const ns = subPicked().length;
       b.push(`<span style="display:inline-flex;border:1px solid var(--t-border);border-radius:7px;overflow:hidden">${MODES.map(([k, l]) => `<button data-mode="${k}" style="${btn('border:0;border-radius:0;' + (S.mode === k ? pri : ''))}">${l}</button>`).join('')}</span>`);
-      if (!flat) b.push(`<button data-a="untake" style="${btn()}" ${n ? '' : 'disabled'}>↩ Trả về Kho chờ</button>`);
+      const nt = trackPicked().length;
+      b.push(`<button data-a="track" style="${btn(pri)}" ${nt ? '' : 'disabled'} title="Điền thông tin web → lưu vào Link quan trọng → đưa vào Theo dõi web (làm web gốc)">📈 Thêm ${nt || ''} vào Theo dõi web</button>`);
+      if (!flat) b.push(`<button data-a="untake" style="${btn()}" ${n ? '' : 'disabled'} title="Domain sub về Kho chờ · Aged domain về Hàng chờ aged">↩ Trả về hàng chờ</button>`);
       b.push(`<select class="dh-bulk" data-f="grp" ${tn ? '' : 'disabled'} style="${btn('padding:5px 8px')}">${tagOpts('grp', '', `🏷 Gán nhóm${tn ? ' cho ' + tn + ' domain' : ''}…`)}<option value="__none">— Bỏ nhóm</option></select>`);
       b.push(`<select class="dh-bulk" data-f="stt" ${tn ? '' : 'disabled'} style="${btn('padding:5px 8px')}">${tagOpts('stt', '', `📌 Gán trạng thái${tn ? ' cho ' + tn + ' domain' : ''}…`)}<option value="__none">— Bỏ trạng thái</option></select>`);
       b.push(`<button data-a="labels" style="${btn()}">⚙ Nhóm & trạng thái</button>`);
@@ -579,13 +607,18 @@
     root.innerHTML = `<style>#page-domainhunt button:disabled{opacity:.45;cursor:not-allowed}#dhBody tr.dh-on>td{background:color-mix(in srgb,var(--t-accent) 12%,var(--t-subtle)) !important}#dhBody tr:hover>td{background:color-mix(in srgb,var(--t-accent) 22%,var(--t-subtle)) !important;box-shadow:inset 0 1px 0 color-mix(in srgb,var(--t-accent) 55%,transparent),inset 0 -1px 0 color-mix(in srgb,var(--t-accent) 55%,transparent) !important}#dhBody tr:hover>td:first-child{box-shadow:inset 3px 0 0 var(--t-accent),inset 0 1px 0 color-mix(in srgb,var(--t-accent) 55%,transparent),inset 0 -1px 0 color-mix(in srgb,var(--t-accent) 55%,transparent) !important}</style><div style="padding:16px;display:flex;flex-direction:column;gap:12px;height:calc(100vh - 90px);box-sizing:border-box">
       <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
         <h2 style="margin:0;font-size:18px;color:var(--t-fg)">🎯 Săn domain</h2>
-        <span style="color:var(--t-fg-muted);font-size:12px" id="dhHint"></span>
+        <span style="display:inline-flex;border:1px solid var(--t-border);border-radius:8px;overflow:hidden" id="dhTop"></span>
+        <span style="color:var(--t-fg-muted);font-size:12px;flex:1;min-width:240px" id="dhHint"></span>
+      </div>
+      <div id="dhAgedBox" style="display:none;flex-direction:column;gap:6px">
+        <textarea id="dhAgedTa" rows="5" placeholder="Mỗi dòng 1 domain + giá (USD), vd:&#10;abc.com 45&#10;xyz.net, 120.5&#10;old-site.org | $80" style="width:100%;box-sizing:border-box;background:var(--t-canvas);color:var(--t-fg);border:1px solid var(--t-border);border-radius:6px;padding:8px;font-size:13px;font-family:inherit;resize:vertical"></textarea>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--t-fg-muted)"><button data-a="aged" style="${btn(pri)}">＋ Thêm vào hàng chờ</button><span id="dhAgedInfo">Domain cách giá bằng Tab, dấu cách, dấu phẩy hoặc | · giá tính USD · không kiểm Wayback · dán lại domain đã có ở hàng chờ thì cập nhật giá</span></div>
       </div>
       <label id="dhDrop" style="display:flex;align-items:center;gap:10px;padding:12px;border:1px dashed var(--t-border2);border-radius:8px;cursor:pointer;color:var(--t-fg-muted);font-size:13px">
         <input type="file" id="dhFile" accept=".csv,text/csv" multiple style="display:none">
         <span style="${btn(pri)}">📂 Chọn file CSV</span> hoặc kéo thả file vào đây · chỉ lấy dòng <b>available</b>, domain đã có sẵn thì bỏ qua
       </label>
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--t-fg-muted)">
+      <div id="dhWantRow" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--t-fg-muted)">
         <b style="color:var(--t-fg);white-space:nowrap" title="Domain có 1 trong các sub này (đúng nguyên tên sub, chỉ cần 1 trang trên Wayback) vào thẳng Kho chờ, không cần đủ số subdomain. Dùng chung cho mọi tài khoản.">🎯 Sub mong muốn</b>
         <input id="dhWant" placeholder="vd: blog, shop, news (cách nhau bằng dấu phẩy)" style="flex:1;min-width:220px;max-width:560px;background:var(--t-canvas);color:var(--t-fg);border:1px solid var(--t-border);border-radius:6px;padding:6px 8px;font-size:12px;font-family:inherit">
         <button data-a="wants" style="${btn(pri)}">💾 Lưu</button>
@@ -620,12 +653,19 @@
     const flat = flatMode();
     const hl = flat ? hosts() : [];
     const allOn = flat ? hl.length && hl.every(o => S.ssel.has(o.k)) : list.length && list.every(it => S.sel.has(it.d));
-    $('dhHint').textContent = `Tải CSV xuất từ Namecheap (Beast Mode → Export). VPS tự kiểm subdomain trên Wayback 24/7: có ${S.opt.max ? (S.opt.min || 3) + '–' + S.opt.max : 'từ ' + (S.opt.min || 3)} subdomain thật (đã bỏ cổng đăng nhập/ứng dụng nội bộ), mỗi subdomain từ ${S.opt.pages || 2} trang trở lên thì vào Kho chờ. Có sub mong muốn thì vào Kho chờ luôn.`;
+    const top = topOf(S.view);
+    put($('dhTop'), TOPS.map(([k, l, vs]) => `<button data-top="${k}" style="${btn('border:0;border-radius:0;' + (top === k ? pri : ''))}">${l}${k === 'sub' ? '' : ` <b>${S.counts[vs[0]] || 0}</b>`}</button>`).join(''));
+    $('dhDrop').style.display = $('dhWantRow').style.display = top === 'sub' ? 'flex' : 'none';
+    $('dhAgedBox').style.display = top === 'aged' ? 'flex' : 'none';
+    $('dhTabs').style.display = top === 'sub' ? 'flex' : 'none';
+    $('dhWork').style.display = top === 'aged' ? 'none' : '';
+    if (top !== 'sub') $('dhHint').textContent = top === 'aged' ? 'Dán aged domain kèm giá vào hàng chờ, tick chọn rồi bấm 📦 Thêm vào Kho domain. Vào kho rồi vẫn gán nhóm, trạng thái, mẻ, giá như domain sub.' : 'Kho domain gồm domain sub + aged domain (cột Dạng). Tick domain / subdomain → 📈 Thêm vào Theo dõi web để làm web gốc.';
+    else $('dhHint').textContent = `Tải CSV xuất từ Namecheap (Beast Mode → Export). VPS tự kiểm subdomain trên Wayback 24/7: có ${S.opt.max ? (S.opt.min || 3) + '–' + S.opt.max : 'từ ' + (S.opt.min || 3)} subdomain thật (đã bỏ cổng đăng nhập/ứng dụng nội bộ), mỗi subdomain từ ${S.opt.pages || 2} trang trở lên thì vào Kho chờ. Có sub mong muốn thì vào Kho chờ luôn.`;
     put($('dhWork'), workerLine());
     const wi = $('dhWant');
     if (document.activeElement !== wi && !wi.dataset.dirty) { const v = S.wants.join(', '); if (wi.value !== v) wi.value = v; }
     put($('dhWantInfo'), S.wants.length ? `Đang dùng ${S.wants.length} sub · domain có 1 trong các sub này (đúng tên, chỉ cần 1 trang) vào thẳng Kho chờ, không cần đủ ${S.opt.min || 3} sub` : 'Chưa có · domain có sub đúng tên này (chỉ cần 1 trang) vào thẳng Kho chờ, không cần đủ điều kiện số sub');
-    put($('dhTabs'), VIEWS.map(([k, label, tip]) => `<button data-v="${k}" title="${esc(tip)}" style="${btn(S.view === k ? pri : '')}">${label} <b>${S.counts[k] || 0}</b></button>`).join(''));
+    put($('dhTabs'), VIEWS.filter(x => TOPS[0][2].includes(x[0])).map(([k, label, tip]) => `<button data-v="${k}" title="${esc(tip)}" style="${btn(S.view === k ? pri : '')}">${label} <b>${S.counts[k] || 0}</b></button>`).join(''));
     const picked = S.view === 'mine' ? S.sel.size + S.ssel.size : S.sel.size;
     const total = flat ? `${hl.length} host` : `${list.length} domain`;
     const tl = flat ? hl.length : list.length;
@@ -660,8 +700,8 @@
 
   function csvOut(list) {
     const cell = v => { const s = String(v == null ? '' : v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-    const head = ['domain', 'gia', 'premium', 'so_sub', 'subdomain', 'ly_do', 'kiem_luc', 'nhan_luc', 'nhom', 'trang_thai'];
-    const body = list.map(it => [it.d, priceTxt(it), it.premium ? 'premium' : '', (it.subs || []).length, (it.subs || []).map(x => `${x.s}.${it.d} (${x.n})`).join(' | '), it.reason || '', when(it.chk), when(it.take), it.grp || '', it.stt || '']);
+    const head = ['domain', 'dang', 'gia', 'premium', 'so_sub', 'subdomain', 'ly_do', 'kiem_luc', 'nhan_luc', 'nhom', 'trang_thai'];
+    const body = list.map(it => [it.d, kindName(it), priceTxt(it), it.premium ? 'premium' : '', (it.subs || []).length, (it.subs || []).map(x => `${x.s}.${it.d} (${x.n})`).join(' | '), it.reason || '', when(it.chk), when(it.take), it.grp || '', it.stt || '']);
     const blob = new Blob(['﻿' + [head, ...body].map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -703,6 +743,123 @@
         await load();
       } catch (e) { fail(e); } finally { S.busy = false; }
     };
+  }
+
+  function agedRows(txt) {
+    const rows = [];
+    String(txt || '').split(/\r?\n/).forEach(line => {
+      const m = line.trim().match(/^(\S+?)(?:[\s,;|]+(.*))?$/);
+      if (!m) return;
+      const rest = String(m[2] || '').replace(/(\d),(?=\d{3}(?!\d))/g, '$1');
+      const p = rest.match(/\d+(\.\d+)?/);
+      rows.push({ d: m[1].replace(/[,;|]+$/, ''), price: p ? p[0] : '' });
+    });
+    return rows;
+  }
+  async function agedAdd() {
+    const ta = root.querySelector('#dhAgedTa');
+    const rows = agedRows(ta.value);
+    if (!rows.length) { say('Chưa dán domain nào', '#e67e22'); return; }
+    const nop = rows.filter(r => !r.price).length;
+    if (nop && !confirm(`${nop} dòng chưa có giá. Vẫn thêm vào hàng chờ? (bổ sung giá sau bằng cách dán lại domain + giá)`)) return;
+    if (S.busy) return;
+    S.busy = true;
+    try {
+      const d = await api('aged', { rows });
+      const bits = [`Thêm ${d.added} domain vào hàng chờ aged`];
+      if (d.upd) bits.push(`cập nhật giá ${d.upd}`);
+      if (d.moved) bits.push(`${d.moved} chuyển từ Domain sub sang`);
+      if (d.mine) bits.push(`${d.mine} đã có trong Kho domain: ${(d.mineList || []).join(', ')}`);
+      if (d.bad) bits.push(`${d.bad} dòng không phải domain: ${(d.badList || []).join(', ')}`);
+      say(bits.join(' · '), d.bad || d.mine ? '#e67e22' : '#238636', 6000);
+      ta.value = '';
+      await load();
+    } catch (e) { fail(e); } finally { S.busy = false; }
+  }
+
+  function trackPicked() {
+    if (S.view !== 'mine') return [];
+    const ks = new Set();
+    [...S.sel].forEach(d => ks.add(d + '|'));
+    [...S.ssel].forEach(k => ks.add(k));
+    const byD = new Map(S.items.map(it => [it.d, it]));
+    return [...ks].map(k => { const j = k.indexOf('|'), it = byD.get(k.slice(0, j)); return it ? { it, s: k.slice(j + 1), h: hostOf(k) } : null; }).filter(Boolean);
+  }
+  function trackOpen(list) {
+    if (!list.length) return;
+    if (typeof websites === 'undefined' || typeof siteTracking === 'undefined') { fail('Chưa tải xong dữ liệu Link quan trọng / Theo dõi web'); return; }
+    const ov = ovOpen('dhTrkOv', 780);
+    const box = ov.querySelector('.dh-ovb');
+    const inp = 'width:100%;box-sizing:border-box;background:var(--t-canvas);color:var(--t-fg);border:1px solid var(--t-border);border-radius:6px;padding:6px 8px;font-size:12px;font-family:inherit;margin-top:3px';
+    const optsOf = (id, fb) => { const el = document.getElementById(id); return el && el.options.length ? [...el.options].map(o => [o.value, o.textContent.trim()]) : fb; };
+    const TEAM = optsOf('wf_team', [['Team 01', 'Team 01'], ['Team 02', 'Team 02']]);
+    const STT = optsOf('wf_status', [['Tốt', 'Tốt']]);
+    const DIF = optsOf('wf_difficulty', [['', 'Chưa xác định']]);
+    const sel = (f, L, v) => `<select data-f="${f}" style="${inp}">${L.map(([k, t]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+    const tracked = new Set(siteTracking.map(t => t.wsId));
+    const rows = list.map(r => {
+      const w = websites.find(x => x.url && hn(x.url) === r.h);
+      const u = useOf(r.it, r.s), cur = (u && u.cur) || [];
+      let mode = 'new', note = '';
+      if (w && tracked.has(w.id)) { mode = 'skip'; note = `Đã có trong Theo dõi web (${w.brand || w.url})`; }
+      else if (w && w.is301) { mode = 'skip'; note = `Đang là web 301 của ${w.sourceUrl || '?'} trong Link quan trọng`; }
+      else if (w) { mode = 'old'; note = `Đã có trong Link quan trọng (${w.brand || w.url}) · chỉ đưa vào Theo dõi web`; }
+      return Object.assign({}, r, { w, mode, note, warn: mode === 'new' && cur.length ? '⚠ Host đang dùng: ' + cur.map(useLine).join(' ; ') : '' });
+    });
+    const card = (r, i) => `<div data-i="${i}" style="border:1px solid var(--t-border);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;${r.mode === 'skip' ? 'opacity:.6' : ''}">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:14px">${esc(r.h)}</b>${kindTag(r.it)}<span style="color:var(--t-fg-muted);font-size:12px">${r.s ? 'subdomain' : 'domain gốc'}${priceTxt(r.it) ? ' · giá ' + esc(priceTxt(r.it)) : ''}</span></div>
+      ${r.note ? `<div style="font-size:12px;color:${r.mode === 'skip' ? 'var(--t-fg-muted)' : 'var(--t-accent)'}">${esc(r.note)}</div>` : ''}
+      ${r.warn ? `<div style="font-size:12px;color:var(--t-danger)">${esc(r.warn)}</div>` : ''}
+      ${r.mode === 'new' ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;font-size:12px">
+        <label>Tên brand *<input data-f="brand" style="${inp}" placeholder="VD: Debet"></label>
+        <label>URL<input value="${esc(r.h)}" disabled style="${inp};opacity:.7"></label>
+        <label>Quản trị<input data-f="admin" style="${inp}" placeholder="wp-admin"></label>
+        <label>Tài khoản<input data-f="account" style="${inp}" autocomplete="off"></label>
+        <label>Mật khẩu<input data-f="password" style="${inp}" autocomplete="off"></label>
+        <label>App Password WP<input data-f="appwppass" style="${inp}" autocomplete="off"></label>
+        <label>Team${sel('team', TEAM, 'Team 01')}</label>
+        <label>Trạng thái${sel('status', STT, 'Tốt')}</label>
+        <label>Độ khó${sel('difficulty', DIF, '')}</label>
+        <label style="grid-column:1/-1">Ghi chú<input data-f="note" style="${inp}"></label>
+      </div>` : ''}
+    </div>`;
+    const okN = rows.filter(r => r.mode !== 'skip').length;
+    box.innerHTML = `<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px"><b style="font-size:15px;flex:1">📈 Thêm vào Theo dõi web (${list.length})</b><button type="button" data-x="no" style="${btn('padding:4px 10px')}">✕</button></div>
+      <div style="font-size:12px;color:var(--t-fg-muted);margin-bottom:10px">Lưu thành web gốc trong Link quan trọng rồi đưa vào Theo dõi web. Chỉ bắt buộc Tên brand, các ô khác bổ sung sau trong Link quan trọng cũng được. Đơn giá domain tính vào web này như bình thường.</div>
+      <div style="display:flex;flex-direction:column;gap:10px">${rows.map(card).join('')}</div>
+      <div id="dhTrkErr" style="color:var(--t-danger);font-size:12px;margin-top:8px"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button type="button" data-x="no" style="${btn()}">Hủy</button><button type="button" data-x="ok" style="${btn(pri)}" ${okN ? '' : 'disabled'}>✓ Lưu & thêm ${okN} web</button></div>`;
+    const first = box.querySelector('input[data-f="brand"]');
+    if (first) first.focus();
+    box.addEventListener('click', e => {
+      const x = e.target.closest('[data-x]');
+      if (!x || x.disabled) return;
+      if (x.dataset.x === 'no') { ov.remove(); return; }
+      const cards = [...box.querySelectorAll('[data-i]')];
+      const val = (c, f) => { const el = c.querySelector(`[data-f="${f}"]`); return el ? (f === 'password' ? el.value : el.value.trim()) : ''; };
+      const miss = rows.map((r, i) => r.mode === 'new' && !val(cards[i], 'brand') ? i : -1).filter(i => i >= 0);
+      if (miss.length) { box.querySelector('#dhTrkErr').textContent = 'Nhập Tên brand cho: ' + miss.map(i => rows[i].h).join(', '); cards[miss[0]].querySelector('[data-f="brand"]').focus(); return; }
+      const ids = [];
+      rows.forEach((r, i) => {
+        if (r.mode === 'skip') return;
+        let id = r.w && r.w.id;
+        if (r.mode === 'new') {
+          const c = cards[i];
+          id = wsNextId++;
+          websites.push({ id, brand: val(c, 'brand'), url: r.h, admin: typeof normalizeAdmin === 'function' ? normalizeAdmin(val(c, 'admin')) : val(c, 'admin'), account: val(c, 'account'), password: val(c, 'password'), appwppass: val(c, 'appwppass'), status: val(c, 'status') || 'Tốt', difficulty: val(c, 'difficulty'), note: val(c, 'note'), tags: [], team: val(c, 'team') || 'Team 01', owner: 'Công ty', group: '', is301: false, sourceUrl: '', kho: { d: r.it.d, s: r.s, kind: r.it.kind === 'aged' ? 'aged' : 'sub', at: Date.now() } });
+        }
+        if (!siteTracking.find(t => t.wsId === id)) siteTracking.push({ wsId: id, entries: [] });
+        if (typeof wstAddChangelog === 'function') wstAddChangelog(id, 'manual_entry', `Thêm từ Kho domain (${kindName(r.it)}): ${r.h}`);
+        ids.push(id);
+      });
+      if (typeof saveAppData === 'function') saveAppData();
+      if (typeof saveWsTrack === 'function') saveWsTrack();
+      if (typeof renderWebsites === 'function') try { renderWebsites(); } catch (er) {}
+      if (typeof renderWsTrack === 'function') try { renderWsTrack(); } catch (er) {}
+      ov.remove();
+      S.sel.clear(); S.ssel.clear(); draw();
+      say(`✓ Đã thêm ${ids.length} web vào Link quan trọng + Theo dõi web · Kho tự đổi sang Đã sử dụng sau vài giây`, '#238636', 5000);
+    });
   }
 
   async function wantSave() {
@@ -911,6 +1068,7 @@
     if (c === 'take' || c === 'htake') return when(it.take);
     if (c === 'add') return when(it.add);
     if (c === 'mtime') return when(it.chk || it.man);
+    if (c === 'kind' || c === 'hkind') return kindName(it);
     if (c === 'chk') return when(it.chk);
     if (c === 'subs') return subs;
     if (c === 'mres') return join(manRes(it), subs);
@@ -976,6 +1134,8 @@
     if (a === 'cpgo') { cpDo(cpRows().list); return; }
     if (a === 'cpnone') { S.cp.cols[fk()] = []; cpSave(); draw(); return; }
     if (a === 'manual') { manOpen(); return; }
+    if (a === 'aged') { agedAdd(); return; }
+    if (a === 'track') { trackOpen(trackPicked()); return; }
     if (a === 'batches') { batchOpen(); return; }
     if (a === 'recv') { const b = selBatch(); if (b) recvOpen(b); return; }
     if (a === 'wants') { wantSave(); return; }
@@ -1027,17 +1187,26 @@
     S.busy = true;
     try {
       const d = await api(a, { ds });
-      const msg = { take: 'Đã nhận', untake: 'Đã trả về Kho chờ', recheck: 'Đã đưa vào hàng chờ kiểm lại', del: 'Đã xoá', confirm: 'Đã chuyển vào Kho của tôi', unman: 'Đã hủy nhập' }[a];
+      const msg = { take: S.view === 'age' ? 'Đã thêm vào Kho domain' : 'Đã nhận', untake: 'Đã trả về hàng chờ', recheck: 'Đã đưa vào hàng chờ kiểm lại', del: 'Đã xoá', confirm: 'Đã chuyển vào Kho của tôi', unman: 'Đã hủy nhập' }[a];
       say(a === 'except' ? `Đã phá lệ ${d.n} domain, chuyển vào Kho chờ` : `${msg} ${d.n} domain`);
       S.sel.clear();
       await load();
     } catch (e) { fail(e); } finally { S.busy = false; }
   }
 
+  function setView(v) {
+    if (S.view === v) return;
+    popClose(); S.view = v; S.lastOf[topOf(v)] = v; S.sel.clear(); S.ssel.clear(); labClose(); S.last = null; S.items = [];
+    try { localStorage.setItem('dhView', v); } catch (e) {}
+    draw(); load();
+  }
+
   function bind() {
     root.addEventListener('click', e => {
+      const tp = e.target.closest('[data-top]');
+      if (tp) { const t = TOPS.find(x => x[0] === tp.dataset.top); if (t) setView(S.lastOf[t[0]] || t[3]); return; }
       const v = e.target.closest('[data-v]');
-      if (v) { if (S.view !== v.dataset.v) { popClose(); S.view = v.dataset.v; S.sel.clear(); S.ssel.clear(); labClose(); S.last = null; S.items = []; draw(); load(); } return; }
+      if (v) { setView(v.dataset.v); return; }
       const fn = e.target.closest('[data-fn]');
       if (fn) { if (P && P.c === fn.dataset.fn) popClose(); else popOpen(fn.dataset.fn, fn); return; }
       if (S.copying) {
@@ -1250,7 +1419,6 @@
     list.forEach(w => { const p = parentOf(w); if (p && p !== w) hasKid.add(p); });
     const out = [], seen = new Set();
     list.forEach(w => {
-      if (!w.is301 && !hasKid.has(w)) return;
       let r = w;
       const vis = new Set();
       while (!vis.has(r)) { vis.add(r); const p = parentOf(r); if (!p || p === r) break; r = p; }
