@@ -4645,7 +4645,7 @@ function renderWsTrack(){
   if (typeof wstApplyModeUI === 'function') wstApplyModeUI();
   if (typeof wstApplyColgroup === 'function') wstApplyColgroup();
 
-  const allTrackedWs = siteTracking.map(s=>websites.find(w=>w.id===s.wsId)).filter(Boolean);
+  const allTrackedWs = siteTracking.map(s=>websites.find(w=>w.id===s.wsId)).filter(w => w && !w.mergeInto);
 
   if(wtApiKey && !window._wstApiLoaded) {
       window._wstApiLoaded = true;
@@ -7755,6 +7755,7 @@ function showWebsiteInfo(w, found, url=''){
       </div>` : '—'],
       ['Trạng thái', `<span style="color:${WS_STATUS_COLOR[w.status]||'#999'};font-weight:600">${WS_STATUS_ICON[w.status]||''} ${w.status}</span>`],
       w.note?['Ghi chú', w.note]:null,
+      wst301MergeRow(w),
     ].filter(Boolean);
     body.innerHTML=`
       <div style="padding:12px 16px;background:#f0faf4;border-bottom:1px solid #b7e4c7;display:flex;align-items:center;gap:8px">
@@ -15960,6 +15961,19 @@ function wstOpenRedirect301Modal(wsId) {
   const w = websites.find(x => x.id === wsId);
   const tb = document.getElementById('wst301TplBtn');
   if (tb) tb.style.display = w ? '' : 'none';
+  let mb = document.getElementById('wst301MergeBtn');
+  if (!mb && tb) {
+    mb = document.createElement('button');
+    mb.id = 'wst301MergeBtn';
+    mb.type = 'button';
+    mb.className = 'btn';
+    mb.style.cssText = 'background:#8957e5 !important;border:1px solid #8957e5 !important;color:#fff !important;height:34px;white-space:nowrap;';
+    mb.textContent = '🔀 Gộp vào site';
+    mb.title = 'Trỏ mọi domain của site này về domain đang chạy của 1 site khác (lấy src site đó, bỏ src site này) — site này đóng lại, xem trong Thông tin Website của site đích';
+    mb.onclick = () => wst301OpenMerge();
+    tb.after(mb);
+  }
+  if (mb) mb.style.display = w && !w.mergeInto ? '' : 'none';
   const hdr = modal.querySelector('.modal-header');
   if (hdr && !document.getElementById('wst301HistBtn')) {
     const hb = document.createElement('button');
@@ -16011,6 +16025,11 @@ function wst301TemplateData(wsId, cOverride, cmdId) {
   const B = [];
   chain.map(wst301Host).forEach(x => { if (x && !seen.has(x.toLowerCase()) && !cut.has(wst301Key(x))) { seen.add(x.toLowerCase()); B.push(x); } });
   const defSrc = B.length ? B[B.length - 1] : A;
+  const cutoff = (cmd && (wst301CmdAt(cmd) || cmd._t)) || Infinity;
+  wst301Merged(w).forEach(M => {
+    if ((M.mergeInto.at || 0) > cutoff) return;
+    wst301MergeHosts(M, M.mergeInto.rm).forEach(h => { if (!seen.has(h.toLowerCase()) && !cut.has(wst301Key(h))) { seen.add(h.toLowerCase()); B.push(h); } });
+  });
   const kids = wst301Kids(w).map(k => ({ id: k.id, h: wst301Host(k.url), at: k.c301At || 0 }));
   const pool = [A];
   kids.forEach(k => { if (!pool.some(p => p.toLowerCase() === k.h.toLowerCase())) pool.push(k.h); });
@@ -16034,6 +16053,7 @@ function wst301Snap(site, w, label, destUrl) {
       if (x.c301At !== undefined) e.c301At = x.c301At;
       if (x.cut301 !== undefined) e.cut301 = JSON.parse(JSON.stringify(x.cut301));
       if (x.prevRoots !== undefined) e.prevRoots = x.prevRoots.slice();
+      if (x.mergeInto !== undefined) e.mergeInto = JSON.parse(JSON.stringify(x.mergeInto));
       return e;
     })
   };
@@ -16125,7 +16145,7 @@ function wst301Restore(snapId) {
     later[i].ws.forEach(e => {
       const rec = websites.find(x => x.id === e.id);
       if (!rec) return;
-      ['is301', 'sourceUrl', 'c301At', 'cut301', 'prevRoots'].forEach(k => { if (k in e) rec[k] = JSON.parse(JSON.stringify(e[k])); else delete rec[k]; });
+      ['is301', 'sourceUrl', 'c301At', 'cut301', 'prevRoots', 'mergeInto'].forEach(k => { if (k in e) rec[k] = JSON.parse(JSON.stringify(e[k])); else delete rec[k]; });
     });
   }
   for (let i = websites.length - 1; i >= 0; i--) if (created.has(websites[i].id)) websites.splice(i, 1);
@@ -16191,7 +16211,7 @@ function wst301AskDest() {
 }
 
 function wst301PrevDest(site, cmd) {
-  if (!cmd) return '';
+  if (!cmd || cmd.type === 'merge') return '';
   if (cmd.prevDest) return cmd.prevDest;
   if (cmd.derived || cmd.status !== 'Đang 301') return '';
   const L = site && Array.isArray(site.fail301) ? site.fail301 : [];
@@ -16212,6 +16232,7 @@ function wst301ViewCmd(cmdId) {
   const w = websites.find(x => x.id === _wst301ActiveSiteId);
   const c = wst301Items(site, w).find(x => x.id === cmdId);
   if (!c) return;
+  if (c.type === 'merge') return wst301OpenMerge(c);
   if (!c.prevDest && !c.derived) { const pd = wst301PrevDest(site, c); if (pd) c.prevDest = pd; }
   wst301OpenTemplate(c.destUrl, c);
 }
@@ -16445,7 +16466,7 @@ function wstRenderRedirect301Table() {
       '<td style="padding:10px;">' + (cmd.createdAt || '—') + (cmd.derived ? '<div style="font-size:10px;color:var(--t-fg-muted);margin-top:2px" title="Web 301 thêm ở Link quan trọng (nút + 301)">từ Link quan trọng</div>' : '') + '</td>' +
       '<td style="padding:10px;word-break:break-all;">' + siteUrlGoc + '</td>' +
       '<td style="padding:10px;word-break:break-all;">' + wst301Esc(wst301Host(wst301SrcOf(w, cmd, srcMap)) || '—') + '</td>' +
-      '<td style="padding:10px;word-break:break-all;"><a href="' + cmd.destUrl + '" target="_blank" style="color:var(--blue);text-decoration:none;">' + cmd.destUrl + '</a>' + (window.BUD ? BUD.iconHost(cmd.destUrl) : '') + warnIcon + (pd ? '<div style="font-size:10px;color:#f2a154;margin-top:2px" title="Lên lại sau khi lệnh tới ' + wst301Esc(wst301Host(pd)) + ' bị fail">↻ thay cho ' + wst301Esc(wst301Host(pd)) + '</div>' : '') + (rmNames && !isRunning ? '<div style="font-size:10px;color:var(--t-fg-muted);margin-top:2px">đã gỡ: ' + rmNames + '</div>' : '') + '</td>' +
+      '<td style="padding:10px;word-break:break-all;"><a href="' + cmd.destUrl + '" target="_blank" style="color:var(--blue);text-decoration:none;">' + cmd.destUrl + '</a>' + (window.BUD ? BUD.iconHost(cmd.destUrl) : '') + warnIcon + (cmd.type === 'merge' ? '<div style="font-size:10px;color:#a371f7;margin-top:2px" title="Lệnh gộp site: trỏ mọi domain của site này về domain đang chạy của site đích">🔀 gộp vào ' + wst301Esc(cmd.intoBrand || '') + (cmd.split ? ' · đã tách' : '') + '</div>' : '') + (pd ? '<div style="font-size:10px;color:#f2a154;margin-top:2px" title="Lên lại sau khi lệnh tới ' + wst301Esc(wst301Host(pd)) + ' bị fail">↻ thay cho ' + wst301Esc(wst301Host(pd)) + '</div>' : '') + (rmNames && !isRunning ? '<div style="font-size:10px;color:var(--t-fg-muted);margin-top:2px">đã gỡ: ' + rmNames + '</div>' : '') + '</td>' +
       '<td style="padding:10px;text-align:center;">' +
         '<span style="padding:3px 8px;border-radius:12px;font-size:10px;font-weight:700;background:' + statusBg + ';color:' + statusColor + ';">' +
           (goingOff ? 'Đang gỡ lệnh' : cmd.status) +
@@ -16456,7 +16477,7 @@ function wstRenderRedirect301Table() {
         wst301Ic('wst301-view', 'rgba(31,111,235,0.15)', 'var(--t-accent)', 'rgba(31,111,235,0.45)', 'Xem lệnh — xem lại mẫu 301 của lệnh này (copy được)', 'wst301ViewCmd', cmd.id, '👁') +
         (cmd.derived ? '<span style="color:var(--t-fg-muted);display:inline-block;width:26px" title="Web 301 thêm ở Link quan trọng — sửa/xoá ở đó">—</span>' :
         (isRunning ? wst301Ic('wst301-ok', 'rgba(35,134,54,0.18)', '#3fb950', 'rgba(46,164,79,0.55)', 'Hoàn thành — 301 chạy được, ghi domain đích vào chuỗi 301 của web', 'wstCompleteRedirect301', cmd.id, '✔') +
-          wst301Ic('wst301-fail', 'rgba(242,161,84,0.15)', '#f2a154', 'rgba(242,161,84,0.5)', 'Fail — 301 không thành công: nhập lý do, domain đích về Kho domain (nhãn 301 Fail), không ghi vào chuỗi 301', 'wstFailRedirect301', cmd.id, '⛔') : '') +
+          wst301Ic('wst301-fail', 'rgba(242,161,84,0.15)', '#f2a154', 'rgba(242,161,84,0.5)', cmd.type === 'merge' ? 'Fail — gộp không thành công: nhập lý do, rút lệnh gộp (không đụng Kho domain, site đích giữ nguyên)' : 'Fail — 301 không thành công: nhập lý do, domain đích về Kho domain (nhãn 301 Fail), không ghi vào chuỗi 301', cmd.type === 'merge' ? 'wst301MergeFail' : 'wstFailRedirect301', cmd.id, '⛔') : '') +
         wst301Ic('wst301-del', 'rgba(248,81,73,0.15)', 'var(--t-danger)', 'rgba(248,81,73,0.4)', 'Hủy lệnh — rút lệnh này khỏi chuỗi 301 (có ghi Lịch sử)', 'wstCancelRedirect301', cmd.id, '🗑')) +
       '</td>' +
     '</tr>';
@@ -16475,6 +16496,16 @@ function wstCreateRedirect301(noTpl, extra) {
 
   const site = getWstSite(_wst301ActiveSiteId);
   if (!site) return;
+  const selfW = websites.find(x => x.id === _wst301ActiveSiteId);
+  if (selfW && selfW.mergeInto) {
+    toast('⚠️ Site này đã gộp vào ' + (selfW.mergeInto.brand || 'site khác') + ' — tách ra (Thông tin Website của site đích) rồi mới lên lệnh 301.', '#f2a154', 6000);
+    return;
+  }
+  const curOwner = wst301CurOwner(destUrl, _wst301ActiveSiteId);
+  if (curOwner) {
+    toast('⚠️ ' + wst301Host(destUrl) + ' đang là domain chạy của site ' + curOwner.brand + ' — muốn trỏ về site đó thì dùng 🔀 Gộp vào site.', '#f2a154', 7000);
+    return;
+  }
 
   site.redirectCommands = site.redirectCommands || [];
   
@@ -16539,6 +16570,11 @@ function wstCompleteRedirect301(cmdId) {
   if (!site || !site.redirectCommands) return;
 
   const cmd = site.redirectCommands.find(c => c.id === cmdId);
+  if (cmd && cmd.type === 'merge') return wst301MergeDone(site, cmd);
+  if (cmd && wst301CurOwner(cmd.destUrl, _wst301ActiveSiteId)) {
+    toast('⚠️ ' + wst301Host(cmd.destUrl) + ' đang là domain chạy của site ' + wst301CurOwner(cmd.destUrl, _wst301ActiveSiteId).brand + ' — hủy lệnh này, dùng 🔀 Gộp vào site.', '#f2a154', 7000);
+    return;
+  }
   if (cmd) {
     const parentWs = websites.find(x => x.id === _wst301ActiveSiteId);
     const snap = parentWs ? wst301Snap(site, parentWs, 'Hoàn thành lệnh 301 tới ' + wst301Host(cmd.destUrl) + (cmd.rm && cmd.rm.length ? ' + gỡ ' + cmd.rm.length + ' web' : ''), cmd.destUrl) : null;
@@ -16604,6 +16640,263 @@ function wstCompleteRedirect301(cmdId) {
 
 function wst301Ic(cls, bg, color, bd, tip, fn, id, ic) {
   return '<button class="btn btn-sm ' + cls + '" style="background:' + bg + ' !important;color:' + color + ' !important;border:1px solid ' + bd + ' !important;margin:0 2px;width:28px;height:26px;padding:0 !important;font-size:13px;line-height:24px;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;" title="' + wst301Esc(tip) + '" aria-label="' + wst301Esc(tip.split(' — ')[0]) + '" onclick="' + fn + '(\'' + id + '\')">' + ic + '</button>';
+}
+
+function wst301Merged(A) {
+  return websites.filter(x => x && x.mergeInto && A && x.mergeInto.id === A.id).sort((a, b) => (a.mergeInto.at || 0) - (b.mergeInto.at || 0));
+}
+
+function wst301MergeHosts(M, skip) {
+  const cut = wst301CutSet(M);
+  const gone = new Set((skip || []).map(wst301Key));
+  const out = [];
+  [M].concat(wst301Kids(M)).forEach(x => {
+    const h = wst301Host(x && x.url);
+    if (h && !cut.has(wst301Key(h)) && !gone.has(wst301Key(h)) && !out.some(o => wst301Key(o) === wst301Key(h))) out.push(h);
+  });
+  return out;
+}
+
+function wst301CurOwner(u, exceptId) {
+  const k = wst301Key(u);
+  if (!k) return null;
+  return siteTracking.map(s => websites.find(w => w.id === s.wsId)).find(w => w && w.id !== exceptId && !w.is301 && !w.mergeInto && wst301Key((wstCurrent301Site(w) || w).url) === k) || null;
+}
+
+function wst301MergeTargets(B) {
+  return siteTracking.map(s => websites.find(w => w.id === s.wsId)).filter(w => w && w.id !== B.id && !w.is301 && !w.mergeInto).sort((a, b) => String(a.brand || '').localeCompare(String(b.brand || '')));
+}
+
+function wst301MergeText(m, bot, vi) {
+  const rm = (m.rm || []).map(r => r.h || r);
+  const gone = new Set(rm.map(wst301Key));
+  const dest = wst301Host(m.dest);
+  return ['Trỏ'].concat((m.hosts || []).filter(h => !gone.has(wst301Key(h))), ['===========', 'Qua ' + dest + ' (lấy src ' + dest + ', bỏ src ' + wst301Host(m.src) + ')'], bot ? [bot] : [], vi ? [WST_301_VI[vi] || vi] : [], rm.map(h => 'Tắt trỏ & xóa src ' + h)).join('\n');
+}
+
+function wst301MergeChg(m) {
+  return 'Đã gộp ' + (m.fromBrand || '') + ' (' + wst301Host(m.src) + ') >>> ' + (m.intoBrand || '') + ' (' + wst301Host(m.dest) + ')';
+}
+
+function wst301OpenMerge(view) {
+  const B = websites.find(x => x.id === _wst301ActiveSiteId);
+  const site = getWstSite(_wst301ActiveSiteId);
+  if (!B || !site) return;
+  if (!view && B.mergeInto) { toast('⚠️ Site này đã gộp vào ' + (B.mergeInto.brand || 'site khác'), '#f2a154'); return; }
+  if (!view && (site.redirectCommands || []).some(c => c.status === 'Đang 301')) { toast('⚠️ Đang có lệnh 301 đang chạy! Hoàn thành hoặc hủy trước khi gộp.', '#f2a154', 5000); return; }
+  const old = document.getElementById('wst301MergeOv');
+  if (old) old.remove();
+  const sel = 'background:var(--t-canvas);color:var(--t-fg);border:1px solid var(--t-border);border-radius:6px;padding:6px 8px;font-size:13px';
+  const src = view ? view.source : ((wstCurrent301Site(B) || B).url || '');
+  const hosts = view ? (view.hosts || []) : wst301MergeHosts(B);
+  const targets = view ? [] : wst301MergeTargets(B);
+  const st = { into: view ? view.into : null, rm: {} };
+  if (view) (view.rm || []).forEach(r => { st.rm[r.h || r] = 1; });
+  const ov = document.createElement('div');
+  ov.id = 'wst301MergeOv';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:100010;background:rgba(1,4,9,.7);display:flex;align-items:center;justify-content:center;padding:16px';
+  const opt = w => '<option value="' + w.id + '">' + wst301Esc(w.brand || '') + ' · ' + wst301Esc(wstCurrentUrl(w)) + '</option>';
+  const pick = view
+    ? '<div style="font-size:13px;color:var(--t-fg2);margin-bottom:10px">Gộp <b>' + wst301Esc(view.fromBrand || B.brand) + '</b> vào <b>' + wst301Esc(view.intoBrand || '') + '</b> · ' + wst301Esc(view.status || '') + (view.createdAt ? ' · ' + wst301Esc(view.createdAt) : '') + (view.split ? ' · <span style="color:#f2a154">đã tách</span>' : '') + '</div>'
+    : '<input type="text" id="wst301MgFind" placeholder="Tìm site đích (brand / domain)…" style="' + sel + ';width:100%;box-sizing:border-box;margin-bottom:6px">'
+      + '<select id="wst301MgTo" size="6" style="' + sel + ';width:100%;margin-bottom:8px">' + targets.map(opt).join('') + '</select>'
+      + '<div style="font-size:12px;color:var(--t-fg-muted);line-height:1.5;margin-bottom:10px">Mọi domain của <b>' + wst301Esc(B.brand) + '</b> trỏ thẳng về domain đang chạy của site đích, <b>lấy src site đích, bỏ src ' + wst301Esc(wst301Host(src)) + '</b>. Hoàn thành thì <b>' + wst301Esc(B.brand) + '</b> đóng lại: ẩn khỏi Theo dõi web, xem trong Thông tin Website của site đích; lệnh 301 sau này của site đích tự liệt kê domain của ' + wst301Esc(B.brand) + '.</div>';
+  const rmBox = view ? '' : '<button type="button" id="wst301MgRmBtn" class="btn btn-outline btn-sm" style="font-size:12px;margin-bottom:8px;width:100%;text-align:left">▸ Tắt trỏ &amp; xóa src <span id="wst301MgRmCnt" style="color:var(--t-fg-muted)"></span></button>'
+    + '<div id="wst301MgRmPanel" style="display:none;border:1px solid var(--t-border);border-radius:6px;padding:8px 10px;margin-bottom:8px;background:var(--t-canvas)">'
+    + hosts.map(h => '<label style="display:flex;align-items:center;gap:6px;margin:3px 0;cursor:pointer;font-size:13px"><input type="checkbox" class="wst301MgRmCk" data-h="' + wst301Esc(h) + '"> <span>' + wst301Esc(h) + '</span></label>').join('') + '</div>';
+  ov.innerHTML = '<div style="width:100%;max-width:520px;max-height:92vh;overflow:auto;background:var(--t-subtle);border:1px solid var(--t-border);border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.7)">'
+    + '<div style="padding:12px 16px;border-bottom:1px solid var(--t-muted);font-weight:700;color:var(--t-fg3)">🔀 Gộp site — ' + wst301Esc(B.brand) + '</div>'
+    + '<div style="padding:14px 16px">' + pick
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><select id="wst301MgBot" style="' + sel + '"><option value="">— Bot —</option><option>Đóng bot</option><option>Mở bot</option></select><select id="wst301MgVi" style="' + sel + '"><option value="">— vi-vn —</option><option>Set vi-vn</option><option>Gỡ vi-vn</option><option>Không set vi-vn</option></select></div>'
+    + rmBox
+    + '<pre id="wst301MgText" style="white-space:pre-wrap;background:var(--t-canvas);border:1px solid var(--t-border);border-radius:6px;padding:12px;font-size:13px;color:var(--t-fg2);margin:0;font-family:inherit"></pre>'
+    + (view ? '<div id="wst301MgChgLine" style="margin-top:8px;padding:6px 10px;border:1px dashed #a371f7;border-radius:6px;font-size:13px;color:#a371f7"></div>' : '')
+    + '</div>'
+    + '<div style="padding:10px 16px;border-top:1px solid var(--t-muted);display:flex;justify-content:flex-end;gap:8px">'
+    + '<button class="btn btn-outline btn-sm" id="wst301MgClose">Đóng</button>'
+    + (view ? '' : '<button class="btn btn-sm" id="wst301MgCreate" style="background:#8957e5 !important;color:#fff !important;border:1px solid #8957e5 !important">Lên lệnh gộp</button>')
+    + (view ? '<button class="btn btn-sm" id="wst301MgChg" style="background:#8957e5 !important;color:#fff !important;border:1px solid #8957e5 !important;white-space:nowrap">📋 Copy thay đổi</button>' : '')
+    + '<button class="btn btn-sm" id="wst301MgCopy" style="background:#1f6feb;color:#fff;border:none">📋 Copy</button>'
+    + '</div></div>';
+  document.body.appendChild(ov);
+  const byId = id => document.getElementById(id);
+  const target = () => st.into ? websites.find(x => x.id === st.into) : null;
+  const rmList = () => hosts.filter(h => st.rm[h]);
+  const data = () => {
+    const A = target();
+    if (view) return { hosts, src, dest: view.destUrl, rm: view.rm || [], fromBrand: view.fromBrand || B.brand, intoBrand: view.intoBrand || (A && A.brand) || '' };
+    if (!A) return null;
+    return { hosts, src, dest: (wstCurrent301Site(A) || A).url || '', rm: rmList(), fromBrand: B.brand, intoBrand: A.brand };
+  };
+  const paint = () => {
+    const m = data();
+    byId('wst301MgText').textContent = m ? wst301MergeText(m, byId('wst301MgBot').value, byId('wst301MgVi').value) : 'Chọn site đích để xem mẫu lệnh gộp.';
+    if (byId('wst301MgCreate')) byId('wst301MgCreate').disabled = !m;
+    byId('wst301MgCopy').disabled = !m;
+    if (byId('wst301MgRmCnt')) byId('wst301MgRmCnt').textContent = rmList().length ? '(' + rmList().length + ' web)' : '';
+    if (byId('wst301MgChgLine') && m) byId('wst301MgChgLine').textContent = wst301MergeChg(m);
+  };
+  if (view) {
+    if (view.bot !== undefined) byId('wst301MgBot').value = view.bot;
+    if (view.vi !== undefined) byId('wst301MgVi').value = view.vi;
+  }
+  byId('wst301MgBot').onchange = paint;
+  byId('wst301MgVi').onchange = paint;
+  byId('wst301MgClose').onclick = () => ov.remove();
+  if (!view) {
+    const to = byId('wst301MgTo');
+    to.onchange = () => { st.into = Number(to.value) || null; paint(); };
+    byId('wst301MgFind').oninput = () => {
+      const q = byId('wst301MgFind').value.trim().toLowerCase();
+      const L = targets.filter(w => !q || String(w.brand || '').toLowerCase().includes(q) || wstCurrentUrl(w).toLowerCase().includes(q) || String(w.url || '').toLowerCase().includes(q));
+      to.innerHTML = L.map(opt).join('');
+      if (st.into && L.some(w => w.id === st.into)) to.value = String(st.into);
+    };
+    byId('wst301MgRmBtn').onclick = () => {
+      const p = byId('wst301MgRmPanel'), open = p.style.display === 'none';
+      p.style.display = open ? 'block' : 'none';
+      byId('wst301MgRmBtn').firstChild.nodeValue = (open ? '▾' : '▸') + ' Tắt trỏ & xóa src ';
+    };
+    ov.querySelectorAll('.wst301MgRmCk').forEach(c => { c.onchange = () => { if (c.checked) st.rm[c.dataset.h] = 1; else delete st.rm[c.dataset.h]; paint(); }; });
+    byId('wst301MgCreate').onclick = () => {
+      const A = target(), m = data();
+      if (!A || !m) { toast('⚠️ Chọn site đích trước', '#f2a154'); return; }
+      if (!m.dest) { toast('⚠️ Site đích chưa có domain đang chạy', '#f2a154'); return; }
+      if (m.hosts.length && m.hosts.every(h => st.rm[h])) { toast('⚠️ Phải còn ít nhất 1 domain trỏ về site đích', '#f2a154'); return; }
+      if ((site.redirectCommands || []).some(c => c.status === 'Đang 301')) { toast('⚠️ Đang có lệnh 301 đang chạy!', '#f2a154'); return; }
+      wst301Snap(site, B, 'Lên lệnh gộp vào ' + A.brand);
+      const now = new Date();
+      const cmd = {
+        id: Date.now() + Math.random().toString(36).substr(2, 9),
+        createdAt: now.toLocaleString('vi-VN'),
+        dateText: now.getDate() + '/' + (now.getMonth() + 1),
+        type: 'merge',
+        into: A.id,
+        intoBrand: A.brand,
+        fromBrand: B.brand,
+        source: m.src,
+        srcPick: m.dest,
+        destUrl: m.dest,
+        hosts: m.hosts.slice(),
+        status: 'Đang 301',
+        bot: byId('wst301MgBot').value,
+        vi: byId('wst301MgVi').value
+      };
+      if (m.rm.length) cmd.rm = m.rm.map(h => ({ h, id: (websites.find(x => wst301Key(x.url) === wst301Key(h)) || {}).id, reason: WST_301_RM }));
+      site.redirectCommands = site.redirectCommands || [];
+      site.redirectCommands.push(cmd);
+      saveWsTrack(B.id);
+      wstRenderRedirect301Table();
+      renderWsTrack();
+      ov.remove();
+      toast('✓ Đã lên lệnh gộp ' + B.brand + ' vào ' + A.brand + ' (Đang 301)', '#27ae60');
+      wst301OpenMerge(cmd);
+    };
+  } else {
+    byId('wst301MgChg').onclick = () => { const t = wst301MergeChg(data()); navigator.clipboard.writeText(t).then(() => toast('✓ Đã copy: ' + t, '#27ae60')); };
+  }
+  byId('wst301MgCopy').onclick = () => { navigator.clipboard.writeText(byId('wst301MgText').textContent).then(() => toast('✓ Đã copy mẫu gộp', '#27ae60')); };
+  paint();
+}
+
+function wst301MergeDone(site, cmd) {
+  const B = websites.find(x => x.id === site.wsId);
+  const A = websites.find(x => x.id === cmd.into);
+  if (!B || !A) { toast('⚠️ Không tìm thấy site đích của lệnh gộp', '#f2a154'); return; }
+  if (A.mergeInto) { toast('⚠️ Site ' + A.brand + ' đã gộp vào site khác — hủy lệnh này rồi gộp lại', '#f2a154', 6000); return; }
+  if (!confirm('Hoàn thành gộp ' + B.brand + ' vào ' + A.brand + '?\n\n• ' + B.brand + ' đóng lại: ẩn khỏi Theo dõi web, xem trong Thông tin Website của ' + A.brand + '\n• Lệnh 301 sau này của ' + A.brand + ' tự liệt kê domain của ' + B.brand + ' trong danh sách Trỏ')) return;
+  wst301Snap(site, B, 'Hoàn thành gộp vào ' + A.brand);
+  const now = Date.now();
+  cmd.status = 'Hoàn thành';
+  cmd.doneAt = now;
+  B.mergeInto = { id: A.id, brand: A.brand, at: now, via: cmd.source, dest: cmd.destUrl, cmd: cmd.id, rm: (cmd.rm || []).map(r => r.h) };
+  wstAddChangelog(B.id, '301_received', 'Gộp vào ' + A.brand + ': ' + wst301Host(cmd.source) + ' → ' + wst301Host(cmd.destUrl));
+  wstAddChangelog(A.id, '301_received', 'Nhận gộp site ' + B.brand + ': ' + wst301Host(cmd.source) + ' → ' + wst301Host(cmd.destUrl));
+  saveWsTrack(B.id);
+  const ov = document.getElementById('wst301MergeOv');
+  if (ov) ov.remove();
+  wstCloseRedirect301Modal();
+  _wstSelected.delete(B.id);
+  renderWsTrack();
+  if (typeof renderWebsites === 'function') renderWebsites();
+  toast('✓ Đã gộp ' + B.brand + ' vào ' + A.brand + ' — xem trong Thông tin Website của ' + A.brand, '#27ae60', 6000);
+}
+
+function wst301MergeFail(cmdId) {
+  const site = getWstSite(_wst301ActiveSiteId);
+  const B = websites.find(x => x.id === _wst301ActiveSiteId);
+  const cmd = site && (site.redirectCommands || []).find(c => c.id === cmdId);
+  if (!cmd || !B || cmd.status !== 'Đang 301') return;
+  const old = document.getElementById('wst301MgFailOv');
+  if (old) old.remove();
+  const ov = document.createElement('div');
+  ov.id = 'wst301MgFailOv';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:100012;background:rgba(1,4,9,.7);display:flex;align-items:center;justify-content:center;padding:16px';
+  ov.innerHTML = '<div style="width:100%;max-width:440px;background:var(--t-subtle);border:1px solid var(--t-border);border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.7)">'
+    + '<div style="padding:12px 16px;border-bottom:1px solid var(--t-muted);font-weight:700;color:#f2a154">⛔ Gộp fail — ' + wst301Esc(B.brand) + ' → ' + wst301Esc(cmd.intoBrand || '') + '</div>'
+    + '<div style="padding:14px 16px"><div style="font-size:12px;color:var(--t-fg-muted);margin-bottom:8px">Rút lệnh gộp. ' + wst301Esc(B.brand) + ' vẫn là site riêng, site đích và Kho domain giữ nguyên.</div>'
+    + '<textarea id="wst301MgFailWhy" rows="3" placeholder="Lý do fail (bắt buộc)" style="width:100%;box-sizing:border-box;background:var(--t-canvas);color:var(--t-fg);border:1px solid var(--t-border);border-radius:6px;padding:8px;font-size:13px"></textarea></div>'
+    + '<div style="padding:10px 16px;border-top:1px solid var(--t-muted);display:flex;justify-content:flex-end;gap:8px"><button class="btn btn-outline btn-sm" id="wst301MgFailNo">Đóng</button><button class="btn btn-sm" id="wst301MgFailOk" style="background:#f2a154 !important;color:#fff !important;border:1px solid #f2a154 !important">Xác nhận fail</button></div></div>';
+  document.body.appendChild(ov);
+  document.getElementById('wst301MgFailNo').onclick = () => ov.remove();
+  document.getElementById('wst301MgFailOk').onclick = () => {
+    const why = document.getElementById('wst301MgFailWhy').value.trim();
+    if (!why) { toast('⚠️ Nhập lý do fail', '#f2a154'); document.getElementById('wst301MgFailWhy').focus(); return; }
+    wst301Snap(site, B, 'Gộp vào ' + (cmd.intoBrand || '') + ' fail');
+    site.redirectCommands = site.redirectCommands.filter(c => c.id !== cmdId);
+    wstAddChangelog(B.id, '301_received', 'Gộp vào ' + (cmd.intoBrand || '') + ' fail: ' + why);
+    saveWsTrack(B.id);
+    ov.remove();
+    wstRenderRedirect301Table();
+    renderWsTrack();
+    toast('⛔ Đã rút lệnh gộp vào ' + (cmd.intoBrand || ''), '#e67e22');
+  };
+  setTimeout(() => { const t = document.getElementById('wst301MgFailWhy'); if (t) t.focus(); }, 30);
+}
+
+function wst301Unmerge(id) {
+  const M = websites.find(x => x.id === id);
+  if (!M || !M.mergeInto) return;
+  const A = websites.find(x => x.id === M.mergeInto.id);
+  const an = A ? A.brand : (M.mergeInto.brand || 'site đích');
+  if (!confirm('Tách ' + M.brand + ' ra khỏi ' + an + '?\n\n• ' + M.brand + ' hiện lại ở Theo dõi web\n• Lệnh 301 sau này của ' + an + ' không còn liệt kê domain của ' + M.brand + '\n\nChỉ đổi trên tool, trỏ domain thật thì tự đổi lại.')) return;
+  const site = getWstSite(M.id);
+  if (site) {
+    wst301Snap(site, M, 'Tách khỏi ' + an);
+    const c = (site.redirectCommands || []).find(x => x.id === M.mergeInto.cmd);
+    if (c) c.split = Date.now();
+  }
+  delete M.mergeInto;
+  wstAddChangelog(M.id, '301_received', 'Tách khỏi ' + an);
+  if (A) wstAddChangelog(A.id, '301_received', 'Tách site ' + M.brand + ' ra');
+  saveWsTrack(M.id);
+  renderWsTrack();
+  if (A && typeof websiteInfoTarget !== 'undefined' && websiteInfoTarget && websiteInfoTarget.id === A.id) showWebsiteInfo(A, true);
+  toast('✓ Đã tách ' + M.brand + ' khỏi ' + an, '#27ae60');
+}
+
+function wst301MergeRow(w) {
+  if (!w || w.is301) return null;
+  const mi = w.mergeInto;
+  if (mi) {
+    const A = websites.find(x => x.id === mi.id);
+    return ['🔀 Đã gộp', 'Gộp vào <b>' + wst301Esc(A ? A.brand : mi.brand) + '</b> · ' + wst301Day(mi.at) + ' · ' + wst301Esc(wst301Host(mi.via)) + ' → ' + wst301Esc(wst301Host(mi.dest))];
+  }
+  const L = wst301Merged(w);
+  if (!L.length) return null;
+  const b = 'font-size:11px;padding:2px 8px';
+  return ['🔀 Site gộp vào', '<div id="wiMergeList">' + L.map(M => {
+    const m = M.mergeInto;
+    const rm = (m.rm || []).length ? '<div style="font-size:11px;color:var(--text-muted)">Đã tắt trỏ: ' + m.rm.map(wst301Esc).join(', ') + '</div>' : '';
+    return '<div class="wi-merge" data-id="' + M.id + '" style="padding:6px 0;border-bottom:1px dashed var(--gray-border)">'
+      + '<div><b>' + wst301Esc(M.brand) + '</b> · gộp ' + wst301Day(m.at) + ' · ' + wst301Esc(wst301Host(m.via)) + ' → ' + wst301Esc(wst301Host(m.dest)) + '</div>'
+      + '<div style="font-size:11px;color:var(--text-muted);margin-top:2px;word-break:break-all">Domain: ' + wst301MergeHosts(M, m.rm).map(wst301Esc).join(', ') + '</div>' + rm
+      + '<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap">'
+      + '<button class="btn btn-sm btn-outline wi-merge-301" style="' + b + '" onclick="closeWebsiteInfo();wstOpenRedirect301Modal(' + M.id + ')">🔗 Lệnh 301 &amp; lịch sử</button>'
+      + (typeof wstOpenDashboard === 'function' ? '<button class="btn btn-sm btn-outline" style="' + b + '" onclick="closeWebsiteInfo();wstOpenDashboard(' + M.id + ')">📊 GSC cũ</button>' : '')
+      + '<button class="btn btn-sm btn-outline wi-merge-split" style="' + b + ';color:#f2a154 !important;border-color:#f2a154 !important" onclick="wst301Unmerge(' + M.id + ')">Tách ra</button>'
+      + '</div></div>';
+  }).join('') + '</div>'];
 }
 
 function wst301Legacy(e) { return !!e && !('rm' in e); }
@@ -16805,9 +17098,10 @@ function wstRender301Cell(w, site) {
   const hasActiveRedirect = redirectCmds.some(cmd => cmd.status === 'Đang 301');
   const reCmd = redirectCmds.find(cmd => cmd.status === 'Đang 301' && wst301PrevDest(site, cmd));
   const rePd = reCmd ? wst301PrevDest(site, reCmd) : '';
-  const btnBg = reCmd ? '#d9822b' : hasActiveRedirect ? '#10b981' : 'var(--t-muted)';
+  const mgCmd = redirectCmds.find(cmd => cmd.status === 'Đang 301' && cmd.type === 'merge');
+  const btnBg = mgCmd ? '#8957e5' : reCmd ? '#d9822b' : hasActiveRedirect ? '#10b981' : 'var(--t-muted)';
   const btnColor = hasActiveRedirect ? '#ffffff' : 'var(--t-fg-muted)';
-  const btnBorder = reCmd ? '1px solid #d9822b' : hasActiveRedirect ? '1px solid #10b981' : '1px solid var(--t-border)';
+  const btnBorder = mgCmd ? '1px solid #8957e5' : reCmd ? '1px solid #d9822b' : hasActiveRedirect ? '1px solid #10b981' : '1px solid var(--t-border)';
   
   let dateText = '';
   if (redirectCmds.length > 0) {
@@ -16829,7 +17123,7 @@ function wstRender301Cell(w, site) {
   
   return '<td style="padding:8px 6px;text-align:center;vertical-align:middle;width:70px;">' +
     '<div style="display:flex;justify-content:center;align-items:center;height:100%;">' +
-      '<button onclick="wstOpenRedirect301Modal(' + w.id + ')" class="btn btn-sm" style="font-size:10px;padding:2px 6px;background:' + btnBg + ' !important;color:' + btnColor + ' !important;border:' + btnBorder + ' !important;border-radius:4px;height:24px;line-height:20px;margin:0 auto;white-space:nowrap;" title="' + wst301Esc(reCmd ? 'Đang chạy lệnh 301 lên lại sau fail: ' + wst301Host(rePd) + ' → ' + wst301Host(reCmd.destUrl) : hasActiveRedirect ? 'Đang chạy lệnh 301' : 'Tạo lệnh 301') + '">🔗 301' + dateText + (redirectCmds.some(c => c.warn && c.warn.length) ? ' ⚠️' : '') + '</button>' +
+      '<button onclick="wstOpenRedirect301Modal(' + w.id + ')" class="btn btn-sm" style="font-size:10px;padding:2px 6px;background:' + btnBg + ' !important;color:' + btnColor + ' !important;border:' + btnBorder + ' !important;border-radius:4px;height:24px;line-height:20px;margin:0 auto;white-space:nowrap;" title="' + wst301Esc(mgCmd ? 'Đang gộp vào ' + (mgCmd.intoBrand || '') + ': ' + wst301Host(mgCmd.source) + ' → ' + wst301Host(mgCmd.destUrl) : reCmd ? 'Đang chạy lệnh 301 lên lại sau fail: ' + wst301Host(rePd) + ' → ' + wst301Host(reCmd.destUrl) : hasActiveRedirect ? 'Đang chạy lệnh 301' : 'Tạo lệnh 301') + '">🔗 301' + dateText + (redirectCmds.some(c => c.warn && c.warn.length) ? ' ⚠️' : '') + '</button>' +
     '</div>' +
   '</td>';
 }
@@ -16937,7 +17231,7 @@ function wstBulkComplete301() {
     if (!site || !site.redirectCommands) return;
     
     // Tìm lệnh đang chạy 301
-    const cmd = site.redirectCommands.find(c => c.status === 'Đang 301');
+    const cmd = site.redirectCommands.find(c => c.status === 'Đang 301' && c.type !== 'merge');
     if (cmd) {
       cmd.status = 'Hoàn thành';
       
