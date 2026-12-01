@@ -15969,7 +15969,7 @@ function wstOpenRedirect301Modal(wsId) {
     mb.className = 'btn';
     mb.style.cssText = 'background:#8957e5 !important;border:1px solid #8957e5 !important;color:#fff !important;height:34px;white-space:nowrap;';
     mb.textContent = '🔀 Gộp vào site';
-    mb.title = 'Trỏ mọi domain của site này về domain đang chạy của 1 site khác (lấy src site đó, bỏ src site này) — site này đóng lại, xem trong Thông tin Website của site đích';
+    mb.title = 'Trỏ mọi domain của site này về domain đang chạy của 1 site khác (lấy src site đó, không clone src site này) — site này đóng lại, xem trong Thông tin Website của site đích';
     mb.onclick = () => wst301OpenMerge();
     tb.after(mb);
   }
@@ -16671,7 +16671,7 @@ function wst301MergeText(m, bot, vi) {
   const rm = (m.rm || []).map(r => r.h || r);
   const gone = new Set(rm.map(wst301Key));
   const dest = wst301Host(m.dest);
-  return ['Trỏ'].concat((m.hosts || []).filter(h => !gone.has(wst301Key(h))), ['===========', 'Qua ' + dest + ' (lấy src ' + dest + ', bỏ src ' + wst301Host(m.src) + ')'], bot ? [bot] : [], vi ? [WST_301_VI[vi] || vi] : [], rm.map(h => 'Tắt trỏ & xóa src ' + h)).join('\n');
+  return ['Trỏ'].concat((m.hosts || []).filter(h => !gone.has(wst301Key(h))), ['===========', 'Qua ' + dest + ' (lấy src ' + dest + ', không clone src ' + wst301Host(m.src) + ')'], bot ? [bot] : [], vi ? [WST_301_VI[vi] || vi] : [], rm.map(h => 'Tắt trỏ & xóa src ' + h)).join('\n');
 }
 
 function wst301MergeChg(m) {
@@ -16700,7 +16700,7 @@ function wst301OpenMerge(view) {
     ? '<div style="font-size:13px;color:var(--t-fg2);margin-bottom:10px">Gộp <b>' + wst301Esc(view.fromBrand || B.brand) + '</b> vào <b>' + wst301Esc(view.intoBrand || '') + '</b> · ' + wst301Esc(view.status || '') + (view.createdAt ? ' · ' + wst301Esc(view.createdAt) : '') + (view.split ? ' · <span style="color:#f2a154">đã tách</span>' : '') + '</div>'
     : '<input type="text" id="wst301MgFind" placeholder="Tìm site đích (brand / domain)…" style="' + sel + ';width:100%;box-sizing:border-box;margin-bottom:6px">'
       + '<select id="wst301MgTo" size="6" style="' + sel + ';width:100%;margin-bottom:8px">' + targets.map(opt).join('') + '</select>'
-      + '<div style="font-size:12px;color:var(--t-fg-muted);line-height:1.5;margin-bottom:10px">Mọi domain của <b>' + wst301Esc(B.brand) + '</b> trỏ thẳng về domain đang chạy của site đích, <b>lấy src site đích, bỏ src ' + wst301Esc(wst301Host(src)) + '</b>. Hoàn thành thì <b>' + wst301Esc(B.brand) + '</b> đóng lại: ẩn khỏi Theo dõi web, xem trong Thông tin Website của site đích; lệnh 301 sau này của site đích tự liệt kê domain của ' + wst301Esc(B.brand) + '.</div>';
+      + '<div style="font-size:12px;color:var(--t-fg-muted);line-height:1.5;margin-bottom:10px">Mọi domain của <b>' + wst301Esc(B.brand) + '</b> trỏ thẳng về domain đang chạy của site đích, <b>lấy src site đích, không clone src ' + wst301Esc(wst301Host(src)) + '</b>. Hoàn thành thì <b>' + wst301Esc(B.brand) + '</b> đóng lại: ẩn khỏi Theo dõi web, xem trong Thông tin Website của site đích; lệnh 301 sau này của site đích tự liệt kê domain của ' + wst301Esc(B.brand) + '.</div>';
   const rmBox = view ? '' : '<button type="button" id="wst301MgRmBtn" class="btn btn-outline btn-sm" style="font-size:12px;margin-bottom:8px;width:100%;text-align:left">▸ Tắt trỏ &amp; xóa src <span id="wst301MgRmCnt" style="color:var(--t-fg-muted)"></span></button>'
     + '<div id="wst301MgRmPanel" style="display:none;border:1px solid var(--t-border);border-radius:6px;padding:8px 10px;margin-bottom:8px;background:var(--t-canvas)">'
     + hosts.map(h => '<label style="display:flex;align-items:center;gap:6px;margin:3px 0;cursor:pointer;font-size:13px"><input type="checkbox" class="wst301MgRmCk" data-h="' + wst301Esc(h) + '"> <span>' + wst301Esc(h) + '</span></label>').join('') + '</div>';
