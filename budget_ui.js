@@ -186,8 +186,8 @@
     D.orders.forEach(o => { if (o.renewOf && !isCancel(o)) renewed.add(o.renewOf); });
     const ms = new Set(msArg || months());
     const agg = new Map();
-    const get = row => { if (!agg.has(row.id)) agg.set(row.id, { dom: 0, domU: 0, entity: 0, guestpost: 0, backlink: 0, blogcmt: 0, textlink: 0, total: 0, totalU: 0, tl: [], items: [] }); return agg.get(row.id); };
-    const K = { stDoing: 0, stFix: 0, spent: 0, spentU: 0, ord: 0, ordN: 0, dom: 0, domN: 0, domDiff: 0, domBatches: 0, unused: 0, unusedN: 0, unusedU: 0, tlSoon: 0, tlExpired: 0, noRow: 0, otherAcct: 0, canN: 0, canV: 0 };
+    const get = row => { if (!agg.has(row.id)) agg.set(row.id, { dom: 0, domU: 0, entity: 0, guestpost: 0, backlink: 0, blogcmt: 0, textlink: 0, total: 0, totalU: 0, tl: [], items: [], old: {} }); return agg.get(row.id); };
+    const K = { stDoing: 0, stFix: 0, spent: 0, spentU: 0, ord: 0, ordN: 0, dom: 0, domN: 0, domDiff: 0, domBatches: 0, unused: 0, unusedN: 0, unusedU: 0, tlSoon: 0, tlExpired: 0, noRow: 0, otherAcct: 0, canN: 0, canV: 0, oldN: 0 };
     D.orders.forEach(o => {
       if (isCancel(o)) { if (ms.has(o.date.slice(0, 7))) { K.canN++; K.canV += o.vnd; } return; }
       const row = orderRow(o);
@@ -200,10 +200,12 @@
         if (row && s.k !== 'renewed') get(row).tl.push(o);
       }
       if (!ms.has(o.date.slice(0, 7))) return;
-      K.ord += o.vnd; K.ordN++; K.spent += o.vnd; K.spentU += o.usdt;
+      K.ordN++;
+      if (o.seoOld) K.oldN++; else { K.ord += o.vnd; K.spent += o.vnd; K.spentU += o.usdt; }
       if (!row) { K.noRow++; return; }
       const a = get(row);
-      a[o.type] += o.vnd; a.total += o.vnd; a.totalU += o.usdt;
+      if (o.seoOld) a.old[o.type] = (a.old[o.type] || 0) + 1;
+      else { a[o.type] += o.vnd; a.total += o.vnd; a.totalU += o.usdt; }
       a.items.push({ kind: 'order', o, date: o.date });
     });
     myBatches().forEach(b => {
@@ -391,7 +393,9 @@ tr.bud-can>td.r{text-decoration:line-through}
   function cell(row, k, a) {
     const v = a ? a[k] : 0;
     const dash = '<span class="bud-m">—</span>';
-    let inner = v ? '<span class="bud-c" data-bud-row="' + row.id + '" data-bud-k="' + k + '">' + fv(v) + '</span>' : dash;
+    const nOld = a && a.old ? a.old[k] || 0 : 0;
+    let inner = v ? '<span class="bud-c" data-bud-row="' + row.id + '" data-bud-k="' + k + '">' + fv(v) + '</span>' : nOld ? '<span class="bud-c bud-m" data-bud-row="' + row.id + '" data-bud-k="' + k + '" title="Đơn của SEO cũ, không tính vào ngân sách">SEO cũ ×' + nOld + '</span>' : dash;
+    if (v && nOld) inner += '<span class="bud-u" title="Đơn của SEO cũ, không tính vào ngân sách">+' + nOld + ' SEO cũ</span>';
     if (k === 'dom' && v) inner += '<span class="bud-u">' + fu(a.domU) + '</span>';
     if (k === 'textlink' && a && a.tl.length) {
       const st = a.tl.map(o => Object.assign({ o }, tlState(o)));
@@ -432,7 +436,7 @@ tr.bud-can>td.r{text-decoration:line-through}
       + '<td style="padding:8px 6px;text-align:right">' + (a && a.total ? '<b>' + fv(a.total) + '</b><span class="bud-u">' + fu(a.totalU) + '</span>' : '<span class="bud-m">0đ</span>') + '</td>'
       + planCell(w, a)
       + (n => '<td style="padding:8px 2px;text-align:center"><button class="bud-btn xs" data-bud-list="' + w.id + '" title="' + n + ' đơn · xem danh sách đơn của ' + esc(w.brand || w.url || '') + '" style="white-space:nowrap' + (n ? '' : ';opacity:.55') + '">📃 ' + n + '</button></td>')(cntOf(w.id))
-      + '<td style="padding:8px 4px;text-align:center"><button class="bud-btn xs" data-bud-new=""' + w.id + '" title="Tạo đơn cho web này">＋</button></td>';
+      + '<td style="padding:8px 4px;text-align:center"><button class="bud-btn xs" data-bud-new="' + w.id + '" title="Tạo đơn cho web này">＋</button></td>';
   }
 
   function sortVal(w, key) {
@@ -479,7 +483,7 @@ tr.bud-can>td.r{text-decoration:line-through}
       + '<div class="bud-strip">'
       + '<div class="k"><div class="l">Đã chi ' + pLabel() + '</div><b>' + fv(K.spent) + '</b> <span class="bud-m">≈ ' + fu(K.spentU) + '</span></div>'
       + planBox + dom
-      + '<div class="k cl" data-bud-a="list"><div class="l">Đơn dịch vụ</div><b>' + fv(K.ord) + '</b> <span class="bud-m">' + K.ordN + ' đơn' + (K.canN ? ' · ' + K.canN + ' đã hủy (không tính)' : '') + '</span></div>'
+      + '<div class="k cl" data-bud-a="list"><div class="l">Đơn dịch vụ</div><b>' + fv(K.ord) + '</b> <span class="bud-m">' + K.ordN + ' đơn' + (K.oldN ? ' (' + K.oldN + ' SEO cũ, không tính tiền)' : '') + (K.canN ? ' · ' + K.canN + ' đã hủy (không tính)' : '') + '</span></div>'
       + (K.stFix || K.stDoing ? '<div class="k cl" data-bud-a="st"><div class="l">Đơn chưa xong (mọi kỳ)</div><b style="color:var(--t-accent)">' + K.stDoing + '</b> <span class="bud-m">đang thực hiện</span>' + (K.stFix ? ' · <b style="color:var(--t-warn)">' + K.stFix + '</b> <span class="bud-m">đang chỉnh sửa</span>' : '') + '</div>' : '')
       + tl + warn + '</div>';
   }
@@ -626,7 +630,7 @@ tr.bud-can>td.r{text-decoration:line-through}
           exp = dm(o.from) + ' → ' + dm(o.to) + '<span class="bud-u" style="color:' + (s.k === 'expired' ? 'var(--t-danger)' : s.k === 'soon' ? 'var(--t-warn)' : 'var(--t-fg-subtle)') + '">' + (s.k === 'renewed' ? 'đã gia hạn' : s.k === 'expired' ? 'đã hết hạn ' + s.d + ' ngày' : 'còn ' + s.d + ' ngày') + '</span>';
         }
         const act = actions === false ? '' : '<button class="bud-btn xs" data-bud-edit="' + o.id + '" title="Sửa đơn">✎</button> <button class="bud-btn xs" data-bud-del="' + o.id + '" title="Xoá đơn">🗑</button>' + (o.type === 'textlink' && !isRenewed(o) && !isCancel(o) ? ' <button class="bud-btn xs pri" data-bud-renew="' + o.id + '" title="Gia hạn: tạo đơn mới nối với đơn này">↻ Gia hạn</button>' : '');
-        return '<tr' + (isCancel(o) ? ' class="bud-can"' : '') + '><td>' + dm(o.date) + '<span class="bud-u">' + o.date.slice(0, 4) + '</span></td><td><span class="bud-tag bud-t-' + T.c + '">' + T.n + '</span>' + (o.renewOf ? '<span class="bud-u">gia hạn</span>' : '') + (o.split ? '<span class="bud-u" title="' + esc('Tách đều từ đơn ' + fv(o.split.tv) + ' ≈ ' + fu(o.split.tu) + ' cho ' + o.split.n + ' web') + '">tách ' + o.split.i + '/' + o.split.n + ' · đơn ' + fv(o.split.tv) + '</span>' : '') + '</td><td style="word-break:break-word">' + (o.code ? '<span class="bud-code" title="Mã đơn">#' + esc(o.code) + '</span> ' : '') + (o.ncc ? '<b>' + esc(o.ncc) + '</b>' : '<span class="bud-m">(chưa ghi đối tác)</span>') + (o.note ? ' · ' + esc(o.note) : '') + ' <span class="bud-m bud-s">· ' + esc(orderWsText(o)) + '</span>' + accHtml(o) + '</td><td>' + stCell(o) + '</td><td>' + exp + '</td><td class="r">' + fv(o.vnd) + '<span class="bud-u">' + fu(o.usdt) + ' · tỷ giá ' + Math.round(o.rate).toLocaleString('vi-VN') + '</span></td><td style="white-space:nowrap">' + act + '</td></tr>';
+        return '<tr' + (isCancel(o) ? ' class="bud-can"' : '') + '><td>' + dm(o.date) + '<span class="bud-u">' + o.date.slice(0, 4) + '</span></td><td><span class="bud-tag bud-t-' + T.c + '">' + T.n + '</span>' + (o.renewOf ? '<span class="bud-u">gia hạn</span>' : '') + (o.split ? '<span class="bud-u" title="' + esc('Tách đều từ đơn ' + fv(o.split.tv) + ' ≈ ' + fu(o.split.tu) + ' cho ' + o.split.n + ' web') + '">tách ' + o.split.i + '/' + o.split.n + ' · đơn ' + fv(o.split.tv) + '</span>' : '') + '</td><td style="word-break:break-word">' + (o.code ? '<span class="bud-code" title="Mã đơn">#' + esc(o.code) + '</span> ' : '') + (o.ncc ? '<b>' + esc(o.ncc) + '</b>' : '<span class="bud-m">(chưa ghi đối tác)</span>') + (o.note ? ' · ' + esc(o.note) : '') + ' <span class="bud-m bud-s">· ' + esc(orderWsText(o)) + '</span>' + accHtml(o) + '</td><td>' + stCell(o) + '</td><td>' + exp + '</td><td class="r">' + (o.seoOld ? '<span class="bud-m">👤 SEO cũ</span><span class="bud-u">không tính ngân sách</span>' : fv(o.vnd) + '<span class="bud-u">' + fu(o.usdt) + ' · tỷ giá ' + Math.round(o.rate).toLocaleString('vi-VN') + '</span>') + '</td><td style="white-space:nowrap">' + act + '</td></tr>';
       }).join('') + '</tbody></table>';
   }
 
@@ -658,7 +662,7 @@ tr.bud-can>td.r{text-decoration:line-through}
       if (b.dataset.budEdit) orderForm(o, { after });
       else if (b.dataset.budRenew) orderForm(null, { renew: o, after });
       else {
-        if (!confirm('Xoá đơn ' + TN[o.type].n + ' ' + fv(o.vnd) + ' (' + dmy(o.date) + ')?')) return;
+        if (!confirm('Xoá đơn ' + TN[o.type].n + ' ' + (o.seoOld ? 'SEO cũ' : fv(o.vnd)) + ' (' + dmy(o.date) + ')?')) return;
         api('/api/budget/order-del', { id }).then(() => { D.orders = D.orders.filter(x => x.id !== id); D.orders.forEach(x => { if (x.renewOf === id) delete x.renewOf; }); say('✓ Đã xoá đơn'); changed(); if (after) after(); }).catch(fail);
       }
     });
@@ -1345,10 +1349,13 @@ tr.bud-can>td.r{text-decoration:line-through}
         + (!old && !ren ? '<div class="bud-chips" data-k="wmode" style="margin:0 0 6px"><button type="button" data-wm="one" class="on">1 web</button><button type="button" data-wm="many">Nhiều web · tự tách đơn chia đều</button></div>' : '')
         + '<div class="bud-pk" data-k="widbox"></div>'
         + '<div data-k="manybox" style="display:none"><textarea class="f" data-k="many" rows="5" placeholder="Mỗi dòng 1 web (dán domain hoặc URL), vd:&#10;m.freybet482.com&#10;https://yo88v1.com/" style="font-family:inherit;resize:vertical"></textarea><div data-k="manyrep" class="bud-s" style="margin-top:6px;max-height:160px;overflow:auto"></div></div>'
+        + (pre ? '' : '<label class="bud-s" style="display:flex;gap:6px;align-items:center;margin:6px 0 2px;cursor:pointer"><input type="checkbox" data-k="seoold"' + (old && old.seoOld ? ' checked' : '') + '> 👤 Đơn của SEO cũ · không cần giá, không tính vào ngân sách (vẫn đếm vào tổng đơn)</label>')
+        + '<div data-k="moneybox"' + (old && old.seoOld ? ' style="display:none"' : '') + '>'
         + '<div class="g2"><div><label class="f" data-k="vndlab">Số tiền VND</label><input class="f" data-k="vnd" inputmode="decimal" placeholder="vd 1.200.000 · 1,2tr · 500k" value="' + (R.vnd ? R.vnd.toLocaleString('vi-VN') : (ren ? ren.vnd.toLocaleString('vi-VN') : '')) + '"></div><div><label class="f">hoặc USDT</label><input class="f" data-k="usdt" inputmode="decimal" placeholder="vd 45,89" value="' + (R.usdt ? String(R.usdt).replace('.', ',') : '') + '"></div></div>'
         + '<div class="bud-m bud-s" data-k="fxinfo" style="margin-top:4px">Nhập 1 ô thì ô kia tự quy đổi theo Binance P2P hôm nay. Đơn quá khứ: nhập tay cả 2 ô.</div>'
         + '<div class="bud-s" data-k="splitinfo" style="margin-top:4px;display:none"></div>'
         + '<div class="bud-s" data-k="past" style="margin-top:4px;color:var(--t-warn);display:none">⚠️ Ngày đơn trước hôm nay: tỷ giá Binance là giá hôm nay, không phải giá lúc đó — nhập tay cả VND và USDT để đúng số đã trả.</div>'
+        + '</div>'
         + '<div class="g2" data-k="tlbox" style="' + (type === 'textlink' ? '' : 'display:none') + '"><div><label class="f">Từ ngày</label><input type="date" class="f" data-k="from" value="' + esc(base.from || today()) + '"></div><div><label class="f">Đến ngày (hết hạn)</label><input type="date" class="f" data-k="to" value="' + esc(base.to || addDays(today(), 30)) + '"></div></div>'
         + '<div class="g2"><div><label class="f">Đối tác</label><div class="bud-ac"><input class="f" data-k="ncc" maxlength="120" autocomplete="off" placeholder="gõ vài chữ là gợi ý tên đã dùng" value="' + esc(base.ncc || '') + '"><div class="bud-ac-pop" data-k="nccpop" style="display:none"></div></div></div>'
         + '<div><label class="f">Trạng thái đơn</label><select class="f" data-k="st">' + (st0 ? '' : '<option value="">— chọn trạng thái —</option>') + STS.map(t => '<option value="' + t.k + '"' + (t.k === st0 ? ' selected' : '') + '>' + t.n + '</option>').join('') + '</select></div></div>'
@@ -1368,6 +1375,8 @@ tr.bud-can>td.r{text-decoration:line-through}
       stPaint();
       q('st').onchange = () => { stPaint(); q('whybox').style.display = NEEDWHY(q('st').value) ? '' : 'none'; q('whylab').textContent = whyLab(q('st').value); if (NEEDWHY(q('st').value)) q('stWhy').focus(); };
       q('acc').oninput = () => { q('acc').style.borderColor = ''; };
+      const isOld = () => !!(q('seoold') && q('seoold').checked);
+      if (q('seoold')) q('seoold').onchange = () => { q('moneybox').style.display = isOld() ? 'none' : ''; };
       bindSuggest(q('ncc'), q('nccpop'));
       const pastChk = () => { q('past').style.display = q('date').value && q('date').value < today() && !(R.man.vnd && R.man.usdt) ? '' : 'none'; };
       q('date').oninput = pastChk;
@@ -1414,13 +1423,14 @@ tr.bud-can>td.r{text-decoration:line-through}
       o.querySelector('[data-x="no"]').onclick = () => o.remove();
       o.querySelector('[data-x="ok"]').onclick = async () => {
         errBox.textContent = '';
-        if (R.seq && !R.rate) { errBox.textContent = 'Đang lấy tỷ giá, đợi 1 giây rồi bấm Lưu lại'; return; }
+        if (R.seq && !R.rate && !isOld()) { errBox.textContent = 'Đang lấy tỷ giá, đợi 1 giây rồi bấm Lưu lại'; return; }
         const wid = Number(q('wid').value);
         const w = websites.find(x => x.id === wid);
         const body = { id: old ? old.id : 0, type: ren ? 'textlink' : q('type').value, date: q('date').value, wid, wurl: w ? w.url : (base.wurl || ''), vnd: R.vnd, usdt: R.usdt, rate: R.rate, cur: R.cur, note: q('note').value.trim(), code: q('code').value.trim(), ncc: q('ncc').value.trim(), st: q('st').value, stWhy: NEEDWHY(q('st').value) ? q('stWhy').value.trim() : '', acc: accList(q('acc').value) };
         if (!body.type) { errBox.textContent = '⚠️ Chưa chọn loại dịch vụ — không tạo được đơn'; q('type').style.borderColor = 'var(--t-danger)'; q('type').focus(); return; }
         if (!body.st && !pre) { errBox.textContent = '⚠️ Chưa chọn trạng thái đơn'; q('st').style.borderColor = 'var(--t-danger)'; q('st').focus(); return; }
         if (pre) body.ref = pre.ref;
+        if (isOld()) Object.assign(body, { seoOld: true, vnd: 0, usdt: 0, rate: 0 });
         if (NEEDWHY(body.st) && !body.stWhy && !pre) { errBox.textContent = whyErr(body.st); q('stWhy').focus(); return; }
         const toReview = list => {
           o.style.display = 'none';
@@ -1441,7 +1451,7 @@ tr.bud-can>td.r{text-decoration:line-through}
           const L = parseMany(q('many').value), bad = L.filter(x => x.err);
           if (bad.length) { errBox.textContent = '⚠️ ' + bad.map(x => 'Dòng ' + x.line + ': ' + x.err).join(' · '); q('many').focus(); return; }
           if (!L.length) { errBox.textContent = '⚠️ Chưa nhập web nào (mỗi dòng 1 web)'; q('many').focus(); return; }
-          if (!(body.vnd > 0)) { errBox.textContent = 'Chưa nhập số tiền'; return; }
+          if (!(body.vnd > 0) && !body.seoOld) { errBox.textContent = 'Chưa nhập số tiền'; return; }
           if (L.length > 1) {
             const v = splitAmt(body.vnd, L.length, 0), u = splitAmt(body.usdt, L.length, 2);
             const list = L.map((x, i) => Object.assign({}, body, { id: 0, wid: x.w.id, wurl: x.w.url, vnd: v[i], usdt: u[i] }));
@@ -1452,7 +1462,7 @@ tr.bud-can>td.r{text-decoration:line-through}
               const r = await api('/api/budget/orders', { orders: list });
               r.orders.forEach(x => D.orders.push(x));
               o.remove();
-              say('✓ Đã tạo ' + r.orders.length + ' đơn ' + TN[body.type].n + ' (tách đều ' + fv(body.vnd) + ', mỗi web ~' + fv(v[L.length - 1]) + ')');
+              say('✓ Đã tạo ' + r.orders.length + ' đơn ' + TN[body.type].n + (body.seoOld ? ' SEO cũ' : ' (tách đều ' + fv(body.vnd) + ', mỗi web ~' + fv(v[L.length - 1]) + ')'));
               changed();
               if (ctx.after) ctx.after();
             } catch (e) { errBox.textContent = e.message; btn2.disabled = false; }
@@ -1462,7 +1472,7 @@ tr.bud-can>td.r{text-decoration:line-through}
           body.wurl = L[0].w.url;
         }
         if (!body.wid) { errBox.textContent = 'Chưa chọn web nhận dịch vụ'; return; }
-        if (!(body.vnd > 0)) { errBox.textContent = 'Chưa nhập số tiền'; return; }
+        if (!(body.vnd > 0) && !body.seoOld) { errBox.textContent = 'Chưa nhập số tiền'; return; }
         if (pre) { toReview([body]); return; }
         if (old && old.qh) {
           const mf = [];
@@ -1484,7 +1494,7 @@ tr.bud-can>td.r{text-decoration:line-through}
           const i = D.orders.findIndex(x => x.id === r.order.id);
           if (i >= 0) D.orders[i] = r.order; else D.orders.push(r.order);
           o.remove();
-          say(old ? '✓ Đã sửa đơn' : ren ? '✓ Đã gia hạn text link' : '✓ Đã tạo đơn ' + TN[r.order.type].n + ' ' + fv(r.order.vnd));
+          say(old ? '✓ Đã sửa đơn' : ren ? '✓ Đã gia hạn text link' : '✓ Đã tạo đơn ' + TN[r.order.type].n + ' ' + (r.order.seoOld ? 'SEO cũ' : fv(r.order.vnd)));
           changed();
           if (ctx.after) ctx.after();
         } catch (e) { errBox.textContent = e.message; btn.disabled = false; }
@@ -1509,12 +1519,12 @@ tr.bud-can>td.r{text-decoration:line-through}
           && (!tlOnly || (x.type === 'textlink' && ['soon', 'expired'].includes(tlState(x).k)))
           && (!noRow || !orderRow(x))
           && (!wid || (orderRow(x) || {}).id === wid)
-          && toks.every(k => fold([x.code, x.ncc, x.note, x.stWhy, (x.acc || []).join(' '), orderWsText(x), (orderRow(x) || {}).brand, TN[x.type].n].join(' ')).includes(k)))
+          && toks.every(k => fold([x.code, x.ncc, x.note, x.stWhy, (x.acc || []).join(' '), orderWsText(x), (orderRow(x) || {}).brand, TN[x.type].n, x.seoOld ? 'seo cu' : ''].join(' ')).includes(k)))
           .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
         const live = list.filter(x => !isCancel(x)), nCan = list.length - live.length;
-        const sum = live.reduce((s, x) => s + x.vnd, 0);
+        const sum = live.reduce((s, x) => s + (x.seoOld ? 0 : x.vnd), 0), nOld = live.filter(x => x.seoOld).length;
         const wr = wRow();
-        box.innerHTML = '<h3>📃 Danh sách đơn' + (wr ? ' · ' + esc(wr.brand || wr.url || '') : '') + ' — ' + (all ? 'mọi kỳ' : pLabel()) + ' <span class="bud-m bud-s" style="font-weight:400">' + live.length + ' đơn · ' + fv(sum) + (nCan ? ' · ' + nCan + ' đơn đã hủy (không tính)' : '') + '</span></h3>'
+        box.innerHTML = '<h3>📃 Danh sách đơn' + (wr ? ' · ' + esc(wr.brand || wr.url || '') : '') + ' — ' + (all ? 'mọi kỳ' : pLabel()) + ' <span class="bud-m bud-s" style="font-weight:400">' + live.length + ' đơn · ' + fv(sum) + (nOld ? ' · ' + nOld + ' đơn SEO cũ (không tính tiền)' : '') + (nCan ? ' · ' + nCan + ' đơn đã hủy (không tính)' : '') + '</span></h3>'
           + '<div class="row" style="margin-bottom:4px"><input class="f" data-k="q" placeholder="🔍 Tìm đối tác / ghi chú / web / brand" value="' + esc(qtxt) + '" style="width:240px;padding:5px 8px;border:1px solid var(--t-border);border-radius:6px;background:var(--t-subtle);color:var(--t-fg)">'
           + '<label class="bud-s"><input type="checkbox" data-k="all"' + (all ? ' checked' : '') + '> mọi kỳ</label>'
           + '<label class="bud-s"><input type="checkbox" data-k="tl"' + (tlOnly ? ' checked' : '') + '> chỉ text link sắp / đã hết hạn</label>'
