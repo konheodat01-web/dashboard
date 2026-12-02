@@ -4368,11 +4368,13 @@ function wstRenderBulkBar(){
 
 function wstCopySelected(mode){
   const lines = [];
-  _wstSelected.forEach(wsId=>{
+  const onPage = [...document.querySelectorAll('.wst-chk')].map(c=>parseInt(c.dataset.id)).filter(id=>_wstSelected.has(id));
+  const ids = [...new Set([...onPage, ..._wstSelected])];
+  ids.forEach(wsId=>{
     const w = websites.find(x=>x.id===wsId);
     if(!w) return;
-    const kids = websites.filter(x=>x.is301&&x.sourceUrl&&((x.sourceUrl===w.url||x.sourceUrl===(w.url||'').replace(/\/$/,'')) || (x.sourceUrl===w.brand)));
-    const latest301 = kids.length?kids[kids.length-1]:null;
+    const cur = wstCurrent301Site(w);
+    const latest301 = cur && cur !== w ? cur : null;
     if(mode==='source') lines.push(w.url||'');
     else if(mode==='301') lines.push(latest301?.url||w.url||'');
     else if(mode==='seo_kw') {
