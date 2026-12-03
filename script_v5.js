@@ -7822,9 +7822,15 @@ function closeWebsiteInfo(){document.getElementById('websiteInfoModal').classLis
 
 function wstSync301Children(parentWs) {
   if (!parentWs || parentWs.is301 || !parentWs.url) return;
-  const parentUrlNorm = wstNormalizeUrl(parentWs.url);
-  websites.forEach(w => {
-    if (w.is301 && w.sourceUrl && wstNormalizeUrl(w.sourceUrl) === parentUrlNorm) {
+  const seen = new Set([wstNormalizeUrl(parentWs.url)]);
+  let lvl = [...seen];
+  while (lvl.length) {
+    const next = [];
+    websites.forEach(w => {
+      if (!w.is301 || !w.sourceUrl || !lvl.includes(wstNormalizeUrl(w.sourceUrl))) return;
+      const k = wstNormalizeUrl(w.url);
+      if (k && !seen.has(k)) { seen.add(k); next.push(k); }
+      w.brand = parentWs.brand;
       w.account = parentWs.account;
       w.password = parentWs.password;
       w.appwppass = parentWs.appwppass;
@@ -7834,8 +7840,9 @@ function wstSync301Children(parentWs) {
       w.owner = parentWs.owner;
       w.difficulty = parentWs.difficulty || '';
       w.tags = parentWs.tags ? [...parentWs.tags] : [];
-    }
-  });
+    });
+    lvl = next;
+  }
 }
 
 function goEditWebsite(){
