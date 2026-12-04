@@ -1398,6 +1398,7 @@ function showPage(name) {
   if (name === 'seoaudit' && typeof saInit === 'function') saInit();
   if (name === 'kwbank' && typeof kbInit === 'function') kbInit();
   if (name === 'domainhunt' && typeof dhInit === 'function') dhInit();
+  if (name === 'rptk' && typeof rkInit === 'function') rkInit();
   if (name === 'billing' && typeof renderBilling === 'function') {
     renderBilling();
     wstSyncBillingAll(); // Tự động sync khi người dùng click vào tab hóa đơn
