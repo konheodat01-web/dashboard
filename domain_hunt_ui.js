@@ -1302,6 +1302,7 @@
     if (old) old.remove();
     PK.q = '';
     const taken = (opt && opt.taken) || new Map();
+    const multi = (opt && opt.multi) || 0, labs = (opt && opt.labels) || [], chosen = [];
     const live = new Map();
     if (typeof siteTracking !== 'undefined' && typeof websites !== 'undefined') (siteTracking || []).forEach(t => {
       const w = websites.find(x => x.id === t.wsId);
@@ -1313,7 +1314,7 @@
     const inp = 'background:var(--t-canvas);color:var(--t-fg);border:1px solid var(--t-border);border-radius:6px;padding:6px 8px;font-size:12px;font-family:inherit';
     ov.innerHTML = `<style>#dhPickOv tr[data-h]{cursor:pointer}#dhPickOv tr[data-h]:hover>td,#dhPickOv tr[data-h]:focus>td{background:color-mix(in srgb,var(--t-accent) 22%,var(--t-canvas))}#dhPickOv tr[data-h]:focus{outline:none}#dhPickOv .pk-fb{background:none;border:1px solid transparent;border-radius:4px;color:var(--t-fg-muted);cursor:pointer;padding:0 4px;margin-left:4px;font-size:11px;line-height:16px}#dhPickOv .pk-fb:hover{border-color:var(--t-border);color:var(--t-fg)}#dhPickOv .pk-fb.on{background:var(--t-accent);color:#fff}#dhPkPop label{display:flex;align-items:center;gap:6px;padding:2px 4px;border-radius:4px;cursor:pointer;white-space:nowrap}#dhPkPop label:hover{background:var(--t-muted)}</style>
       <div style="position:relative;background:var(--t-canvas);color:var(--t-fg);border:1px solid var(--t-border);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.45);width:980px;max-width:100%;height:min(740px,90vh);padding:14px 16px;display:flex;flex-direction:column;gap:10px;box-sizing:border-box">
-        <div style="display:flex;align-items:center;gap:10px"><b style="font-size:15px;flex:1">✅ Kho của tôi · chọn URL đích</b><button type="button" data-pk="x" title="Đóng" style="${btn('padding:4px 10px')}">✕</button></div>
+        <div style="display:flex;align-items:center;gap:10px"><b style="font-size:15px;flex:1">✅ Kho của tôi · ${multi ? `chọn nhanh ${multi} URL đích` : 'chọn URL đích'}</b><button type="button" data-pk="x" title="Đóng" style="${btn('padding:4px 10px')}">✕</button></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12px">
           <input id="dhPickQ" placeholder="Tìm domain / subdomain…" style="${inp};flex:1;min-width:180px">
           <select id="dhPickSort" style="${inp}"><option value="">Sắp xếp: mặc định</option><option value="new">Ngày mua: gần nhất trước</option><option value="old">Ngày mua: cũ nhất trước</option></select>
@@ -1321,6 +1322,7 @@
           <button type="button" id="dhPickClr" style="${btn('padding:4px 10px;font-size:12px;display:none')}">✕ Xoá mọi lọc</button>
         </div>
         <div id="dhPickInfo" style="font-size:12px;color:var(--t-fg-muted)">Đang tải Kho của tôi…</div>
+        ${multi ? `<div style="display:flex;gap:8px;align-items:center;font-size:12px;padding:8px 10px;border:1px solid var(--t-border);border-radius:8px;background:var(--t-subtle)"><span id="dhPickMc" style="flex:1;line-height:1.5"></span><button type="button" id="dhPickNone" style="${btn('padding:4px 10px;font-size:12px')}">Bỏ chọn hết</button><button type="button" id="dhPickGo" style="${btn('padding:4px 14px;font-size:12px')}">✓ Áp dụng</button></div>` : ''}
         <div style="flex:1;overflow:auto;border:1px solid var(--t-border);border-radius:8px"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead style="position:sticky;top:0;background:var(--t-subtle);z-index:1"><tr>${PK_COLS.map(([k, l]) => `<th style="padding:6px 8px;text-align:left;white-space:nowrap">${l}<button type="button" class="pk-fb" data-pkc="${k}" title="Lọc / sắp xếp cột ${l}">▾</button></th>`).join('')}</tr></thead><tbody id="dhPickBody"></tbody></table></div>
       </div>`;
     document.body.appendChild(ov);
@@ -1332,7 +1334,28 @@
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (!popClose()) close(); }
     };
     const close = () => { document.removeEventListener('keydown', onKey, true); ov.remove(); };
-    const pick = h => { close(); onPick(h); };
+    let warnMsg = '';
+    const pick = h => {
+      if (!multi) { close(); onPick(h); return; }
+      warnMsg = '';
+      const i = chosen.indexOf(h);
+      if (i >= 0) chosen.splice(i, 1);
+      else {
+        const r = rows.find(x => x.h === h);
+        if (r && (flag(r) || sysKey(r.it, r.s) === 'pend')) warnMsg = h + ' đang lên lệnh / đã chọn ở dòng khác — chọn URL khác';
+        else if (chosen.length >= multi) warnMsg = 'Đã chọn đủ ' + multi + ' URL — bỏ bớt 1 URL rồi mới chọn thêm';
+        else chosen.push(h);
+      }
+      drawPick();
+    };
+    function paintMulti() {
+      if (!multi) return;
+      const n = chosen.length, ok = n === multi;
+      $('#dhPickMc').innerHTML = (warnMsg ? `<div style="color:#f2a154">⚠️ ${esc(warnMsg)}</div>` : '') + `Đã chọn <b style="color:${ok ? '#3fb950' : '#f2a154'}">${n}/${multi}</b> URL${ok ? '' : ` · chọn đủ ${multi} URL mới áp được`} · điền theo thứ tự bấm: ${labs.map((l, i) => `<span style="white-space:nowrap">${esc(l)} ← <b>${esc(chosen[i] || '…')}</b></span>`).join(' · ')}`;
+      const go = $('#dhPickGo');
+      go.disabled = !ok;
+      go.style.cssText = btn('padding:4px 14px;font-size:12px') + (ok ? ';background:#238636;color:#fff;border-color:#238636' : ';opacity:.5;cursor:not-allowed');
+    }
     document.addEventListener('keydown', onKey, true);
     const tag = (f, v) => v ? `<span style="display:inline-block;max-width:150px;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:600;white-space:nowrap;border:1px solid ${tagLine(f, v)};background:${tagBg(f, v)}">${esc(v)}</span>` : '<span style="color:var(--t-fg-subtle)">—</span>';
     const pill = (col, ic, t, sub) => `<div style="line-height:1.35"><span style="display:inline-block;padding:1px 8px;border-radius:10px;border:1px solid ${col};background:color-mix(in srgb,${col} 20%,transparent);color:var(--t-fg);font-size:12px;font-weight:600;white-space:nowrap">${ic} ${esc(t)}</span>${sub ? `<div style="font-size:11px;color:var(--t-fg-muted);white-space:nowrap">${esc(sub)}</div>` : ''}</div>`;
@@ -1368,16 +1391,17 @@
       rows = out;
       const cap = 1000;
       const nf = Object.values(PK.xf).filter(Boolean).length;
-      $('#dhPickInfo').textContent = `${out.length} URL${out.length > cap ? ` (hiện ${cap} dòng đầu)` : ''}${nf ? ` · đang lọc ${nf} cột` : ''}${hid ? ` · đang ẩn ${hid} URL đang dùng / đang lên lệnh / đã chọn` : ''} · bấm vào 1 dòng để chọn`;
+      $('#dhPickInfo').textContent = `${out.length} URL${out.length > cap ? ` (hiện ${cap} dòng đầu)` : ''}${nf ? ` · đang lọc ${nf} cột` : ''}${hid ? ` · đang ẩn ${hid} URL đang dùng / đang lên lệnh / đã chọn` : ''} · ${multi ? 'bấm từng dòng để chọn / bỏ chọn' : 'bấm vào 1 dòng để chọn'}`;
       $('#dhPickClr').style.display = nf || PK.sort ? '' : 'none';
       ov.querySelectorAll('[data-pkc]').forEach(b => b.classList.toggle('on', !!PK.xf[b.dataset.pkc] || (b.dataset.pkc === 'buy' && !!PK.sort)));
-      $('#dhPickBody').innerHTML = out.slice(0, cap).map(r => `<tr data-h="${esc(r.h)}" tabindex="0" title="Chọn ${esc(r.h)}" style="border-top:1px solid var(--t-border)${busy(r) ? ';opacity:.6' : ''}">
-        <td style="padding:6px 8px;white-space:nowrap;${r.s ? 'padding-left:24px' : 'font-weight:600'}">${r.s ? `<span style="color:var(--t-accent)">${esc(r.s)}</span><span style="color:var(--t-fg-muted)">.${esc(r.it.d)}</span>` : esc(r.h)}</td>
+      $('#dhPickBody').innerHTML = out.slice(0, cap).map(r => `<tr data-h="${esc(r.h)}" tabindex="0" title="${multi ? 'Chọn / bỏ chọn' : 'Chọn'} ${esc(r.h)}" style="border-top:1px solid var(--t-border)${busy(r) ? ';opacity:.6' : ''}${chosen.includes(r.h) ? ';background:color-mix(in srgb,#238636 24%,transparent)' : ''}">
+        <td style="padding:6px 8px;white-space:nowrap;${r.s ? 'padding-left:24px' : 'font-weight:600'}">${r.s ? `<span style="color:var(--t-accent)">${esc(r.s)}</span><span style="color:var(--t-fg-muted)">.${esc(r.it.d)}</span>` : esc(r.h)}${chosen.includes(r.h) ? `<span style="margin-left:8px;padding:1px 7px;border-radius:10px;background:#238636;color:#fff;font-size:11px;font-weight:600">✓ ${chosen.indexOf(r.h) + 1} → ${esc(labs[chosen.indexOf(r.h)] || '')}</span>` : ''}</td>
         <td style="padding:6px 8px;white-space:nowrap">${esc(priceTxt(r.it))}</td>
         <td style="padding:6px 8px;white-space:nowrap;color:var(--t-fg-muted);font-size:12px">${r.s ? (r.x.n ? r.x.n + ' trang' : '—') : 'domain gốc'}</td>
         <td style="padding:6px 8px">${tag('grp', r.it.grp || '')}</td>
         <td style="padding:6px 8px">${sttHtml(r)}${f301Note(r.it, r.s)}</td>
         <td style="padding:6px 8px;white-space:nowrap;color:var(--t-fg-muted);font-size:11px" title="Nhận lúc ${esc(when(r.it.take))}">${esc(dm(buyAt(r)) || '—')}</td></tr>`).join('') || `<tr><td colspan="6" style="padding:24px;text-align:center;color:var(--t-fg-muted)">${items.length ? 'Không có URL nào khớp' : 'Kho của tôi chưa có domain'}</td></tr>`;
+      paintMulti();
     }
     function popOpen(k, b) {
       popClose();
@@ -1435,6 +1459,11 @@
     $('#dhPickQ').addEventListener('input', e => { PK.q = e.target.value; drawPick(); });
     $('#dhPickSort').addEventListener('change', e => { PK.sort = e.target.value; drawPick(); });
     $('#dhPickFree').addEventListener('change', e => { PK.free = e.target.checked; drawPick(); });
+    if (multi) {
+      $('#dhPickNone').addEventListener('click', () => { chosen.length = 0; warnMsg = ''; drawPick(); });
+      $('#dhPickGo').addEventListener('click', () => { if (chosen.length !== multi) return; const v = chosen.slice(); close(); onPick(v); });
+      paintMulti();
+    }
     $('#dhPickClr').addEventListener('click', () => { PK.xf = {}; PK.sort = ''; $('#dhPickSort').value = ''; popClose(); drawPick(); });
     $('#dhPickQ').focus();
     try {

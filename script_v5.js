@@ -17296,12 +17296,38 @@ function wstB301Opt(id, d, src) {
   return '<div class="wb-optg"><div><h4>⚙ Tuỳ chọn src</h4>' + srcs + '</div><div><h4>Tắt trỏ &amp; xóa src</h4>' + rms + '<div class="wb-sub" style="margin-top:4px">Gỡ web gốc: khi Hoàn thành, web 301 đầu tiên còn lại trong chuỗi thành web gốc mới.</div></div></div>';
 }
 
+function wstB301Hk(v) {
+  return wst301Host(v || '').toLowerCase().replace(/[/?#].*$/, '').replace(/:\d+$/, '').replace(/^www\./, '');
+}
+
+function wstB301Quick() {
+  if (typeof dhPick !== 'function') return;
+  const live = WB.ids.filter(id => !wstB301Block(id));
+  if (!live.length) { toast('⚠️ Không có web nào lên lệnh được', '#f2a154'); return; }
+  const empty = live.filter(id => !String(WB.dest[id] || '').trim());
+  const tg = empty.length ? empty : live;
+  if (!empty.length && !confirm('Tất cả ' + live.length + ' dòng đã có đích. Chọn nhanh sẽ GHI ĐÈ đích của cả ' + live.length + ' dòng?')) return;
+  const taken = new Map();
+  WB.ids.forEach((x, i) => {
+    if (tg.includes(x) || wstB301Block(x)) return;
+    const h = wstB301Hk(WB.dest[x]);
+    if (h) taken.set(h, '#' + (i + 1) + ' ' + ((wstB301W(x) || {}).brand || ''));
+  });
+  const labels = tg.map(id => '#' + (WB.ids.indexOf(id) + 1) + ' ' + ((wstB301W(id) || {}).brand || ''));
+  dhPick(list => {
+    if (!Array.isArray(list) || list.length !== tg.length) return;
+    tg.forEach((id, i) => { WB.dest[id] = list[i]; });
+    wstB301Draw();
+    toast('✓ Đã điền ' + list.length + ' đích từ kho', '#27ae60');
+  }, { taken, multi: tg.length, labels });
+}
+
 function wstB301Pick(id) {
   if (typeof dhPickTo !== 'function') return;
   const taken = new Map();
   WB.ids.forEach((x, i) => {
     if (String(x) === String(id) || wstB301Block(x)) return;
-    const h = wst301Host(WB.dest[x] || '').toLowerCase().replace(/[/?#].*$/, '').replace(/:\d+$/, '').replace(/^www\./, '');
+    const h = wstB301Hk(WB.dest[x]);
     if (h) taken.set(h, '#' + (i + 1) + ' ' + ((wstB301W(x) || {}).brand || ''));
   });
   dhPickTo('wstB301D_' + id, { taken });
@@ -17331,7 +17357,7 @@ function wstB301Draw() {
       + (open ? '<tr class="opt"><td colspan="6">' + wstB301Opt(id, d, src) + '</td></tr>' : '');
   }).join('');
   bd.innerHTML = '<div class="wb-info">Đang chọn <b style="color:#10b981">' + WB.ids.length + '</b> website, xếp <b>theo thứ tự trên bảng</b>. Nhập đích từng dòng, bấm 📦 để chọn từ Kho của tôi, hoặc dán nhanh cả danh sách. Bấm <b>⚙ Src / ngắt trỏ</b> để đổi src hoặc tắt trỏ &amp; xóa src cho riêng lệnh đó.</div>'
-    + '<div class="wb-opts"><select id="wstB301Bot" class="wb-sel"><option value="">— Bot —</option><option>Đóng bot</option><option>Mở bot</option></select><select id="wstB301Vi" class="wb-sel"><option value="">— vi-vn —</option><option>Set vi-vn</option><option>Gỡ vi-vn</option><option>Không set vi-vn</option></select><span class="wb-note">áp cho cả lô</span><button type="button" id="wstB301PasteBtn" class="btn btn-outline btn-sm" style="margin-left:auto">📋 Dán nhanh danh sách đích</button></div>'
+    + '<div class="wb-opts"><select id="wstB301Bot" class="wb-sel"><option value="">— Bot —</option><option>Đóng bot</option><option>Mở bot</option></select><select id="wstB301Vi" class="wb-sel"><option value="">— vi-vn —</option><option>Set vi-vn</option><option>Gỡ vi-vn</option><option>Không set vi-vn</option></select><span class="wb-note">áp cho cả lô</span><button type="button" id="wstB301QuickBtn" class="btn btn-outline btn-sm" style="margin-left:auto" title="Tick nhiều URL trong Kho của tôi, đủ số lệnh thì Áp dụng — điền lần lượt vào các dòng">📦 Chọn nhanh từ kho</button><button type="button" id="wstB301PasteBtn" class="btn btn-outline btn-sm">📋 Dán nhanh danh sách đích</button></div>'
     + '<div id="wstB301Paste" class="wb-paste" style="display:' + (WB.paste ? 'block' : 'none') + '"><textarea id="wstB301PasteTa" placeholder="Mỗi dòng 1 domain đích, theo thứ tự các dòng lên lệnh được bên dưới (bỏ qua dòng mờ)">' + wst301Esc(pasteVal) + '</textarea><div style="display:flex;gap:8px;align-items:center;margin-top:6px"><span id="wstB301PasteMsg" class="wb-note">' + pasteMsg + '</span><button type="button" id="wstB301PasteGo" class="btn btn-sm" style="margin-left:auto;background:#1f6feb !important;color:#fff !important;border:none !important">Điền vào bảng</button></div></div>'
     + '<table class="wb-t"><thead><tr><th style="width:28px">#</th><th style="width:130px">Brand</th><th>URL hiện tại (301) / gốc</th><th style="width:190px">Src</th><th style="width:260px">Website đích</th><th style="width:250px">Kiểm tra</th></tr></thead><tbody>' + rows + '</tbody></table>';
   const q = s => bd.querySelectorAll(s);
@@ -17341,6 +17367,7 @@ function wstB301Draw() {
   vi.onchange = () => { WB.vi = vi.value; };
   document.getElementById('wstB301PasteBtn').onclick = () => { WB.paste = !WB.paste; document.getElementById('wstB301Paste').style.display = WB.paste ? 'block' : 'none'; if (WB.paste) document.getElementById('wstB301PasteTa').focus(); };
   document.getElementById('wstB301PasteGo').onclick = wstB301FillPaste;
+  document.getElementById('wstB301QuickBtn').onclick = wstB301Quick;
   q('[data-open]').forEach(b => { b.onclick = () => { const id = Number(b.dataset.open); WB.open[id] = !WB.open[id]; wstB301Draw(); }; });
   q('input[data-d]').forEach(i => { i.oninput = () => { WB.dest[Number(i.dataset.d)] = i.value; wstB301Paint(); }; });
   q('input[data-src]').forEach(r => { r.onchange = () => { WB.src[Number(r.dataset.src)] = r.value; wstB301Draw(); }; });
