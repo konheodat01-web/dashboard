@@ -1569,12 +1569,31 @@
       if (r.ok) trkSig = sig;
     } catch (e) {}
   }
+  function rptWebs(ws, trk) {
+    const W = Array.isArray(ws) ? ws : [], seen = new Set();
+    const cur = typeof wstCurrent301Site === 'function' ? wstCurrent301Site : (w => w);
+    return (Array.isArray(trk) ? trk : []).map(t => t && W.find(w => w.id === t.wsId)).filter(w => w && !w.mergeInto && !seen.has(w.id) && seen.add(w.id)).map(w => {
+      const c = cur(w) || w;
+      return { k: String(w.id), root: hn(w.url), host: hn(c.url) || hn(w.url), brand: w.brand || '', status: w.status || '' };
+    });
+  }
+  let rptSig = '';
+  async function rptReport(ws, trk) {
+    const webs = rptWebs(ws, trk);
+    const sig = JSON.stringify(webs);
+    if (!webs.length || sig === rptSig) return;
+    try {
+      const r = await fetch('/api/report/webs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ webs }) });
+      if (r.ok) rptSig = sig;
+    } catch (e) {}
+  }
   let useT = null, useSig = '', useWs = null;
   window.dhUsageReport = function (ws) {
     useWs = ws;
     clearTimeout(useT);
     useT = setTimeout(async () => {
       trackReport(useWs, typeof siteTracking !== 'undefined' ? siteTracking : []);
+      rptReport(useWs, typeof siteTracking !== 'undefined' ? siteTracking : []);
       const hosts = usageHosts(useWs, typeof siteTracking !== 'undefined' ? siteTracking : []);
       const sig = JSON.stringify(hosts);
       if (sig === useSig) return;
@@ -1587,5 +1606,5 @@
       } catch (e) {}
     }, 4000);
   };
-  window.DHUI = { parseCsv, fromNamecheap, usageHosts, trackHosts };
+  window.DHUI = { parseCsv, fromNamecheap, usageHosts, trackHosts, rptWebs };
 })();
