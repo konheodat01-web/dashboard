@@ -17454,7 +17454,8 @@ function wstB301Make(ids) {
     if (p.err) { fail.push((wstB301W(id).brand || '') + ': ' + p.err.replace(/^⚠️\s*/, '')); return; }
     const cmd = wst301Push(dest, ex, p);
     p.site.lastUpdatedAt = new Date().toISOString().split('T')[0];
-    made.push({ id, cmd: cmd.id });
+    const sn = (p.site.cmdHistory || []).slice(-1)[0];
+    made.push({ id, cmd: cmd.id, snap: sn ? sn.id : '' });
   });
   if (made.length) saveWsTrack(made[0].id);
   WB.made = made;
@@ -17514,11 +17515,37 @@ function wstB301Result() {
   bd.innerHTML = head + body;
   bd.querySelectorAll('[data-v]').forEach(b => { b.onclick = () => { WB.view = b.dataset.v; wstB301Result(); }; });
   bd.querySelectorAll('[data-cp]').forEach(b => { b.onclick = () => wstB301CopyOne(Number(b.dataset.cp)); });
-  ft.innerHTML = '<button type="button" class="btn btn-outline btn-sm" onclick="wstCloseBulk301Modal()">Đóng</button>'
+  ft.innerHTML = (n ? '<button type="button" class="btn btn-outline btn-sm" id="wstB301Back" style="margin-right:auto" title="Gỡ các lệnh vừa tạo (chưa ai xử lý) rồi quay lại bước 1, giữ nguyên đích / src / ngắt trỏ đã nhập">← Quay lại sửa lệnh</button>' : '')
+    + '<button type="button" class="btn btn-outline btn-sm" onclick="wstCloseBulk301Modal()">Đóng</button>'
     + (n && WB.view === 'gop' ? '<button type="button" class="btn btn-sm" id="wstB301CpAll" style="background:' + (nc === n ? 'var(--t-muted)' : '#1f6feb') + ' !important;color:' + (nc === n ? 'var(--t-fg2)' : '#fff') + ' !important;border:none !important">' + (nc === n ? '📋 Copy lại mẫu gộp' : '📋 Copy mẫu gộp (' + n + ' lệnh)') + '</button>' : '');
   const ca = document.getElementById('wstB301CpAll');
   if (ca) ca.onclick = wstB301CopyAll;
+  const bk = document.getElementById('wstB301Back');
+  if (bk) bk.onclick = wstB301Back;
   bd.scrollTop = keep;
+}
+
+function wstB301Back() {
+  const n = WB.made.length, nc = WB.made.filter(m => WB.copied[m.cmd]).length;
+  if (!n) return wstB301Draw();
+  const can = WB.made.filter(m => { const s = getWstSite(m.id); return s && (s.redirectCommands || []).some(c => c.id === m.cmd && c.status === 'Đang 301'); }).length;
+  if (!confirm('Gỡ ' + can + ' lệnh 301 vừa tạo' + (can < n ? ' (' + (n - can) + ' lệnh đã hoàn thành / hủy, giữ nguyên)' : '') + ' và quay lại bước 1 để sửa?\n\nĐích / src / ngắt trỏ đã nhập được giữ nguyên, sửa xong bấm Tạo lệnh lại.' + (nc ? '\n\n⚠️ Đã copy ' + nc + ' mẫu — mẫu đã copy sẽ không còn đúng, đừng gửi nữa.' : ''))) return;
+  const keep = [], ids = [];
+  WB.made.forEach(m => {
+    const site = getWstSite(m.id);
+    const i = site ? (site.redirectCommands || []).findIndex(c => c.id === m.cmd) : -1;
+    if (i < 0 || site.redirectCommands[i].status !== 'Đang 301') { keep.push(m); return; }
+    site.redirectCommands.splice(i, 1);
+    if (m.snap) site.cmdHistory = (site.cmdHistory || []).filter(h => h.id !== m.snap);
+    ids.push(m.id);
+  });
+  if (ids.length) saveWsTrack(ids[0]);
+  renderWsTrack();
+  WB.copied = {};
+  WB.made = [];
+  if (keep.length) toast('↩ Đã gỡ ' + ids.length + ' lệnh. ⚠️ ' + keep.length + ' lệnh đã được hoàn thành / hủy nên không gỡ: ' + keep.map(m => (wstB301W(m.id) || {}).brand || '').join(', '), '#f2a154', 6000);
+  else toast('↩ Đã gỡ ' + ids.length + ' lệnh — sửa rồi bấm Tạo lệnh lại', '#1f6feb', 3500);
+  wstB301Draw();
 }
 
 function wstExecuteBulk301() {
