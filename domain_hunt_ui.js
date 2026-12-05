@@ -1,5 +1,6 @@
 (function () {
   const API = '/api/domain-hunt/';
+  const SYS_PEND = 'Đang lên lệnh';
   const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const btn = extra => `background:var(--t-muted);color:var(--t-fg);border:1px solid var(--t-border);border-radius:6px;padding:6px 12px;font-size:12px;cursor:pointer;font-family:inherit;${extra || ''}`;
   const pri = 'background:var(--t-accent);color:#fff;border-color:var(--t-accent)';
@@ -16,7 +17,7 @@
   const topOf = v => (TOPS.find(t => t[2].includes(v)) || TOPS[0])[0];
   const kindName = it => it.kind === 'aged' ? 'Aged domain' : 'Domain sub';
   const kindTag = it => `<span style="display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:600;white-space:nowrap;border:1px solid ${it.kind === 'aged' ? 'var(--t-done)' : 'var(--t-accent)'};background:color-mix(in srgb,${it.kind === 'aged' ? 'var(--t-done)' : 'var(--t-accent)'} 16%,transparent)">${it.kind === 'aged' ? '🕰 Aged' : '🔗 Sub'}</span>`;
-  const S = { view: 'pass', q: '', items: [], counts: {}, worker: {}, opt: {}, sel: new Set(), last: null, timer: null, seq: 0, busy: false, xfs: {}, sorts: { fail: { k: 'chk', dir: -1 } }, headKey: '', skew: 0, open: new Set(), ssel: new Set(), labels: { grp: [], stt: [] }, colors: { grp: {}, stt: {} }, mode: 'tree', lastH: null, wants: [], sys: { used: 'Đã sử dụng', past: 'Từng dùng' }, usage: [], auto: [], fixed: [], recv: [], copying: false, cp: { cols: {}, sep: 'tab', head: false }, cpDirty: 0, cpN: 0 };
+  const S = { view: 'pass', q: '', items: [], counts: {}, worker: {}, opt: {}, sel: new Set(), last: null, timer: null, seq: 0, busy: false, xfs: {}, sorts: { fail: { k: 'chk', dir: -1 } }, headKey: '', skew: 0, open: new Set(), ssel: new Set(), labels: { grp: [], stt: [] }, colors: { grp: {}, stt: {} }, mode: 'tree', lastH: null, wants: [], sys: { used: 'Đã sử dụng', pend: SYS_PEND, past: 'Từng dùng' }, usage: [], auto: [], fixed: [], recv: [], copying: false, cp: { cols: {}, sep: 'tab', head: false }, cpDirty: 0, cpN: 0 };
   const SENT = 'Đã gửi';
   try { const m = localStorage.getItem('dhMode'); if (['tree', 'sub', 'all'].includes(m)) S.mode = m; } catch (e) {}
   S.lastOf = { sub: 'pass' };
@@ -40,7 +41,7 @@
   }
   function hosts() { return refine(hostsRaw()); }
   const useOf = (it, s) => (it.use || {})[s || ''];
-  const sysKey = (it, s) => { const u = useOf(it, s); return u ? (u.cur || []).length ? 'used' : (u.past || []).length ? 'past' : '' : ''; };
+  const sysKey = (it, s) => { const u = useOf(it, s); return u ? (u.cur || []).length ? (u.cur.every(c => c.p) ? 'pend' : 'used') : (u.past || []).length ? 'past' : '' : ''; };
   const sysName = (it, s) => { const k = sysKey(it, s); return k ? S.sys[k] : ''; };
   const dm = t => { if (!t) return ''; const d = new Date(t); return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + String(d.getFullYear()).slice(2); };
   const useLine = c => `${c.l} → ${c.b ? c.b + ' · ' : ''}${c.r}${c.p ? ' · ⏳ Đang 301' : ''}`;
@@ -48,16 +49,16 @@
     const k = sysKey(it, s);
     if (!k) return '';
     const u = useOf(it, s), cur = u.cur || [], past = (u.past || []).slice().reverse();
-    const tip = [...cur.map(c => 'Đang dùng: ' + useLine(c) + ' (từ ' + dm(c.f) + ')'), ...past.map(c => 'Từng dùng: ' + useLine(c) + ' (' + dm(c.f) + ' – ' + dm(c.t) + ')')].join('\n');
-    const col = k === 'used' ? 'var(--t-accent)' : 'var(--t-fg-muted)';
-    const rows = k === 'used' ? cur.map(c => esc(useLine(c))) : past.slice(0, 2).map(c => esc(useLine(c)) + ` <span style="color:var(--t-fg-subtle)">(${dm(c.f)}–${dm(c.t)})</span>`).concat(past.length > 2 ? [`+${past.length - 2} lần khác`] : []);
-    return `<div class="dh-sys" data-sys="${k}" title="${esc(tip)}" style="line-height:1.35"><span style="display:inline-block;padding:1px 8px;border-radius:10px;border:1px solid ${col};background:color-mix(in srgb,${col} 20%,transparent);color:var(--t-fg);font-size:12px;font-weight:600;white-space:nowrap">🔒 ${esc(S.sys[k])}</span>${rows.map(r => `<div style="font-size:11px;color:var(--t-fg-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px">${r}</div>`).join('')}</div>`;
+    const tip = [...cur.map(c => (c.p ? 'Đang lên lệnh: ' : 'Đang dùng: ') + useLine(c) + ' (từ ' + dm(c.f) + ')'), ...past.map(c => 'Từng dùng: ' + useLine(c) + ' (' + dm(c.f) + ' – ' + dm(c.t) + ')')].join('\n');
+    const col = k === 'used' ? 'var(--t-accent)' : k === 'pend' ? '#f2a154' : 'var(--t-fg-muted)';
+    const rows = k !== 'past' ? cur.map(c => esc(useLine(c))) : past.slice(0, 2).map(c => esc(useLine(c)) + ` <span style="color:var(--t-fg-subtle)">(${dm(c.f)}–${dm(c.t)})</span>`).concat(past.length > 2 ? [`+${past.length - 2} lần khác`] : []);
+    return `<div class="dh-sys" data-sys="${k}" title="${esc(tip)}" style="line-height:1.35"><span style="display:inline-block;padding:1px 8px;border-radius:10px;border:1px solid ${col};background:color-mix(in srgb,${col} 20%,transparent);color:var(--t-fg);font-size:12px;font-weight:600;white-space:nowrap">${k === 'pend' ? '⏳' : '🔒'} ${esc(S.sys[k])}</span>${rows.map(r => `<div style="font-size:11px;color:var(--t-fg-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px">${r}</div>`).join('')}</div>`;
   }
   function autoBadge(it) {
     if (!S.auto.includes(it.stt || '')) return '';
     const hs = ['', ...(it.subs || []).map(x => x.s)];
     const usub = hs.filter(h => h && sysKey(it, h)).length, rk = sysKey(it, '');
-    const line = `${usub}/${hs.length - 1} sub đã dùng · gốc ${rk === 'used' ? 'đang dùng' : rk === 'past' ? 'từng dùng' : 'chưa dùng'}`;
+    const line = `${usub}/${hs.length - 1} sub đã dùng · gốc ${rk === 'used' ? 'đang dùng' : rk === 'pend' ? 'đang lên lệnh' : rk === 'past' ? 'từng dùng' : 'chưa dùng'}`;
     const tip = 'Trạng thái tự động theo chuỗi 301 ở Theo dõi web, không đổi tay được\n' + hs.map(h => (h ? h + '.' : '') + it.d + ': ' + (sysName(it, h) || 'chưa dùng')).join('\n');
     return `<div class="dh-auto" data-auto="${esc(it.stt)}" title="${esc(tip)}" style="line-height:1.35"><span style="${selCss('stt', it.stt)};display:inline-block;cursor:default;white-space:nowrap">🔒 ${esc(it.stt)}</span><div style="font-size:11px;color:var(--t-fg-muted);white-space:nowrap">${esc(line)}</div></div>`;
   }
@@ -325,7 +326,7 @@
       S.labels = d.labels || { grp: [], stt: [] };
       S.colors = d.colors || { grp: {}, stt: {} };
       S.wants = d.wants || [];
-      if (d.sys) S.sys = d.sys;
+      if (d.sys) S.sys = Object.assign({ pend: SYS_PEND }, d.sys);
       S.usage = d.usage || [];
       S.auto = d.auto || [];
       S.fixed = d.fixed || [];
@@ -488,7 +489,7 @@
     const count = (f, v) => S.items.filter(it => it[f] === v).length;
     const sw = 'width:26px;height:22px;padding:0 !important;border:1px solid var(--t-border) !important;border-radius:5px;cursor:pointer;flex:none';
     const sysN = k => S.items.reduce((n, it) => n + ['', ...(it.subs || []).map(x => x.s)].filter(s => sysKey(it, s) === k).length, 0);
-    const sysRows = f => f !== 'stt' ? '' : ['used', 'past'].map(k => `<div class="dh-sysl" style="display:flex;align-items:center;gap:6px;padding:3px 0" title="Trạng thái hệ thống: tự gán theo chuỗi 301 ở Theo dõi web, không sửa/xoá được">
+    const sysRows = f => f !== 'stt' ? '' : ['used', 'pend', 'past'].map(k => `<div class="dh-sysl" style="display:flex;align-items:center;gap:6px;padding:3px 0" title="Trạng thái hệ thống: tự gán theo chuỗi 301 ở Theo dõi web, không sửa/xoá được">
         <span style="width:26px;text-align:center;flex:none">🔒</span>
         <span style="flex:1;font-weight:600">${esc(S.sys[k])}</span>
         <span style="color:var(--t-fg-subtle);font-size:11px">hệ thống</span>
@@ -1294,79 +1295,147 @@
     });
   }
 
-  const PK = { q: '', g: '', s: '', free: true, kind: '' };
-  window.dhPick = async function (onPick) {
+  const PK = { q: '', free: true, sort: '', xf: {} };
+  const PK_COLS = [['kind', 'URL'], ['price', 'Giá'], ['n', 'Số trang'], ['grp', 'Nhóm'], ['stt', 'Trạng thái'], ['buy', 'Ngày mua']];
+  window.dhPick = async function (onPick, opt) {
     const old = document.getElementById('dhPickOv');
     if (old) old.remove();
     PK.q = '';
+    const taken = (opt && opt.taken) || new Map();
+    const live = new Map();
+    if (typeof siteTracking !== 'undefined' && typeof websites !== 'undefined') (siteTracking || []).forEach(t => {
+      const w = websites.find(x => x.id === t.wsId);
+      (t.redirectCommands || []).forEach(c => { if (c && c.status === 'Đang 301' && c.type !== 'merge' && c.destUrl) live.set(hn(c.destUrl), (w && w.brand) || ''); });
+    });
     const ov = document.createElement('div');
     ov.id = 'dhPickOv';
     ov.style.cssText = 'position:fixed;inset:0;z-index:100070;background:rgba(1,4,9,.65);display:flex;align-items:center;justify-content:center;padding:16px';
     const inp = 'background:var(--t-canvas);color:var(--t-fg);border:1px solid var(--t-border);border-radius:6px;padding:6px 8px;font-size:12px;font-family:inherit';
-    ov.innerHTML = `<style>#dhPickOv tr[data-h]{cursor:pointer}#dhPickOv tr[data-h]:hover>td,#dhPickOv tr[data-h]:focus>td{background:color-mix(in srgb,var(--t-accent) 22%,var(--t-canvas))}#dhPickOv tr[data-h]:focus{outline:none}</style>
-      <div style="background:var(--t-canvas);color:var(--t-fg);border:1px solid var(--t-border);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.45);width:900px;max-width:100%;height:min(720px,88vh);padding:14px 16px;display:flex;flex-direction:column;gap:10px;box-sizing:border-box">
+    ov.innerHTML = `<style>#dhPickOv tr[data-h]{cursor:pointer}#dhPickOv tr[data-h]:hover>td,#dhPickOv tr[data-h]:focus>td{background:color-mix(in srgb,var(--t-accent) 22%,var(--t-canvas))}#dhPickOv tr[data-h]:focus{outline:none}#dhPickOv .pk-fb{background:none;border:1px solid transparent;border-radius:4px;color:var(--t-fg-muted);cursor:pointer;padding:0 4px;margin-left:4px;font-size:11px;line-height:16px}#dhPickOv .pk-fb:hover{border-color:var(--t-border);color:var(--t-fg)}#dhPickOv .pk-fb.on{background:var(--t-accent);color:#fff}#dhPkPop label{display:flex;align-items:center;gap:6px;padding:2px 4px;border-radius:4px;cursor:pointer;white-space:nowrap}#dhPkPop label:hover{background:var(--t-muted)}</style>
+      <div style="position:relative;background:var(--t-canvas);color:var(--t-fg);border:1px solid var(--t-border);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.45);width:980px;max-width:100%;height:min(740px,90vh);padding:14px 16px;display:flex;flex-direction:column;gap:10px;box-sizing:border-box">
         <div style="display:flex;align-items:center;gap:10px"><b style="font-size:15px;flex:1">✅ Kho của tôi · chọn URL đích</b><button type="button" data-pk="x" title="Đóng" style="${btn('padding:4px 10px')}">✕</button></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12px">
           <input id="dhPickQ" placeholder="Tìm domain / subdomain…" style="${inp};flex:1;min-width:180px">
-          <select data-pkf="kind" style="${inp}"><option value="">Gốc + subdomain</option><option value="root">Chỉ domain gốc</option><option value="sub">Chỉ subdomain</option></select>
-          <select data-pkf="g" style="${inp};max-width:170px"></select>
-          <select data-pkf="s" style="${inp};max-width:190px"></select>
-          <label style="display:inline-flex;gap:5px;align-items:center;cursor:pointer;white-space:nowrap"><input type="checkbox" id="dhPickFree"> Ẩn URL đang / từng dùng</label>
+          <select id="dhPickSort" style="${inp}"><option value="">Sắp xếp: mặc định</option><option value="new">Ngày mua: gần nhất trước</option><option value="old">Ngày mua: cũ nhất trước</option></select>
+          <label style="display:inline-flex;gap:5px;align-items:center;cursor:pointer;white-space:nowrap"><input type="checkbox" id="dhPickFree"> Ẩn URL đang dùng / đang lên lệnh / đã chọn</label>
+          <button type="button" id="dhPickClr" style="${btn('padding:4px 10px;font-size:12px;display:none')}">✕ Xoá mọi lọc</button>
         </div>
         <div id="dhPickInfo" style="font-size:12px;color:var(--t-fg-muted)">Đang tải Kho của tôi…</div>
-        <div style="flex:1;overflow:auto;border:1px solid var(--t-border);border-radius:8px"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead style="position:sticky;top:0;background:var(--t-subtle);z-index:1"><tr>${['URL', 'Giá', 'Số trang', 'Nhóm', 'Trạng thái', 'Nhận lúc'].map(x => `<th style="padding:6px 8px;text-align:left;white-space:nowrap">${x}</th>`).join('')}</tr></thead><tbody id="dhPickBody"></tbody></table></div>
+        <div style="flex:1;overflow:auto;border:1px solid var(--t-border);border-radius:8px"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead style="position:sticky;top:0;background:var(--t-subtle);z-index:1"><tr>${PK_COLS.map(([k, l]) => `<th style="padding:6px 8px;text-align:left;white-space:nowrap">${l}<button type="button" class="pk-fb" data-pkc="${k}" title="Lọc / sắp xếp cột ${l}">▾</button></th>`).join('')}</tr></thead><tbody id="dhPickBody"></tbody></table></div>
       </div>`;
     document.body.appendChild(ov);
     const $ = q => ov.querySelector(q);
     let items = [], rows = [];
+    const popClose = () => { const p = document.getElementById('dhPkPop'); if (p) { p.remove(); return true; } return false; };
     const onKey = e => {
       if (!ov.isConnected) { document.removeEventListener('keydown', onKey, true); return; }
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (!popClose()) close(); }
     };
     const close = () => { document.removeEventListener('keydown', onKey, true); ov.remove(); };
     const pick = h => { close(); onPick(h); };
     document.addEventListener('keydown', onKey, true);
     const tag = (f, v) => v ? `<span style="display:inline-block;max-width:150px;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:600;white-space:nowrap;border:1px solid ${tagLine(f, v)};background:${tagBg(f, v)}">${esc(v)}</span>` : '<span style="color:var(--t-fg-subtle)">—</span>';
+    const pill = (col, ic, t, sub) => `<div style="line-height:1.35"><span style="display:inline-block;padding:1px 8px;border-radius:10px;border:1px solid ${col};background:color-mix(in srgb,${col} 20%,transparent);color:var(--t-fg);font-size:12px;font-weight:600;white-space:nowrap">${ic} ${esc(t)}</span>${sub ? `<div style="font-size:11px;color:var(--t-fg-muted);white-space:nowrap">${esc(sub)}</div>` : ''}</div>`;
     const autoOf = it => S.auto.includes(it.stt || '');
     const stOf = r => sysName(r.it, r.s) || (r.s && autoOf(r.it) ? '' : r.it.stt || '');
-    const sttHtml = r => sysBadge(r.it, r.s) || tag('stt', stOf(r));
+    const hk = r => hn(r.h);
+    const flag = r => taken.has(hk(r)) ? 'taken' : (live.has(hk(r)) && !['used', 'pend'].includes(sysKey(r.it, r.s))) ? 'live' : '';
+    const stLabel = r => { const f = flag(r); return f === 'taken' ? 'Đã chọn ở dòng khác' : f === 'live' ? S.sys.pend : stOf(r); };
+    const sttHtml = r => {
+      const f = flag(r);
+      if (f === 'taken') return pill('#f2a154', '↩', 'Đã chọn ở dòng khác', 'cho ' + taken.get(hk(r)));
+      if (f === 'live') return pill('#f2a154', '⏳', S.sys.pend, '→ ' + live.get(hk(r)) + ' · Đang 301');
+      return sysBadge(r.it, r.s) || tag('stt', stOf(r));
+    };
+    const buyAt = r => r.it.buy || r.it.take || 0;
+    const busy = r => !!sysKey(r.it, r.s) || !!flag(r);
+    const val = (k, r) => k === 'kind' ? (r.s ? 'Subdomain' : 'Domain gốc') : k === 'price' ? (priceTxt(r.it) || '(Trống)') : k === 'n' ? (r.s ? (r.x.n ? r.x.n + ' trang' : '(Trống)') : 'domain gốc') : k === 'grp' ? (r.it.grp || '(Chưa có nhóm)') : k === 'stt' ? (stLabel(r) || '(Trống)') : (dm(buyAt(r)) || '(Trống)');
+    const ord = (k, a, b) => k === 'price' || k === 'n' ? (parseFloat(a) || 0) - (parseFloat(b) || 0) : k === 'buy' ? (a.split('/').reverse().join('') > b.split('/').reverse().join('') ? 1 : -1) : a.localeCompare(b, 'vi');
+    const allRows = () => items.flatMap(it => [{ h: it.d, it, s: '', x: null }, ...(it.subs || []).map(x => ({ h: x.s + '.' + it.d, it, s: x.s, x }))]);
+    const pass = (r, skip) => Object.entries(PK.xf).every(([k, set]) => k === skip || !set || set.has(val(k, r)));
     function list() {
       const q = PK.q.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, '');
-      const all = items.flatMap(it => [{ h: it.d, it, s: '', x: null }, ...(it.subs || []).map(x => ({ h: x.s + '.' + it.d, it, s: x.s, x }))]);
-      const m = all.filter(r => (!q || r.h.includes(q)) && (!PK.kind || (PK.kind === 'root') === !r.s) && (!PK.g || (PK.g === '__none' ? !r.it.grp : r.it.grp === PK.g)) && (!PK.s || (PK.s === '__none' ? !stOf(r) : stOf(r) === PK.s)));
-      const out = PK.free ? m.filter(r => !sysKey(r.it, r.s)) : m;
+      const m = allRows().filter(r => (!q || r.h.includes(q)) && pass(r));
+      let out = PK.free ? m.filter(r => !busy(r)) : m;
+      if (PK.sort) {
+        const dir = PK.sort === 'new' ? -1 : 1;
+        out = out.map((r, i) => [r, i]).sort((a, b) => ((buyAt(a[0]) - buyAt(b[0])) * dir) || (a[1] - b[1])).map(x => x[0]);
+      }
       return { out, hid: m.length - out.length };
     }
     function drawPick() {
       const { out, hid } = list();
       rows = out;
       const cap = 1000;
-      $('#dhPickInfo').textContent = `${out.length} URL${out.length > cap ? ` (hiện ${cap} dòng đầu)` : ''}${hid ? ` · đang ẩn ${hid} URL đang / từng dùng` : ''} · bấm vào 1 dòng để chọn`;
-      $('#dhPickBody').innerHTML = out.slice(0, cap).map(r => `<tr data-h="${esc(r.h)}" tabindex="0" title="Chọn https://${esc(r.h)}" style="border-top:1px solid var(--t-border)">
+      const nf = Object.values(PK.xf).filter(Boolean).length;
+      $('#dhPickInfo').textContent = `${out.length} URL${out.length > cap ? ` (hiện ${cap} dòng đầu)` : ''}${nf ? ` · đang lọc ${nf} cột` : ''}${hid ? ` · đang ẩn ${hid} URL đang dùng / đang lên lệnh / đã chọn` : ''} · bấm vào 1 dòng để chọn`;
+      $('#dhPickClr').style.display = nf || PK.sort ? '' : 'none';
+      ov.querySelectorAll('[data-pkc]').forEach(b => b.classList.toggle('on', !!PK.xf[b.dataset.pkc] || (b.dataset.pkc === 'buy' && !!PK.sort)));
+      $('#dhPickBody').innerHTML = out.slice(0, cap).map(r => `<tr data-h="${esc(r.h)}" tabindex="0" title="Chọn ${esc(r.h)}" style="border-top:1px solid var(--t-border)${busy(r) ? ';opacity:.6' : ''}">
         <td style="padding:6px 8px;white-space:nowrap;${r.s ? 'padding-left:24px' : 'font-weight:600'}">${r.s ? `<span style="color:var(--t-accent)">${esc(r.s)}</span><span style="color:var(--t-fg-muted)">.${esc(r.it.d)}</span>` : esc(r.h)}</td>
         <td style="padding:6px 8px;white-space:nowrap">${esc(priceTxt(r.it))}</td>
         <td style="padding:6px 8px;white-space:nowrap;color:var(--t-fg-muted);font-size:12px">${r.s ? (r.x.n ? r.x.n + ' trang' : '—') : 'domain gốc'}</td>
         <td style="padding:6px 8px">${tag('grp', r.it.grp || '')}</td>
         <td style="padding:6px 8px">${sttHtml(r)}${f301Note(r.it, r.s)}</td>
-        <td style="padding:6px 8px;white-space:nowrap;color:var(--t-fg-muted);font-size:11px">${when(r.it.take)}</td></tr>`).join('') || `<tr><td colspan="6" style="padding:24px;text-align:center;color:var(--t-fg-muted)">${items.length ? 'Không có URL nào khớp' : 'Kho của tôi chưa có domain'}</td></tr>`;
+        <td style="padding:6px 8px;white-space:nowrap;color:var(--t-fg-muted);font-size:11px" title="Nhận lúc ${esc(when(r.it.take))}">${esc(dm(buyAt(r)) || '—')}</td></tr>`).join('') || `<tr><td colspan="6" style="padding:24px;text-align:center;color:var(--t-fg-muted)">${items.length ? 'Không có URL nào khớp' : 'Kho của tôi chưa có domain'}</td></tr>`;
+    }
+    function popOpen(k, b) {
+      popClose();
+      const q0 = PK.q.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+      const base = allRows().filter(r => (!q0 || r.h.includes(q0)) && pass(r, k) && (!PK.free || !busy(r)));
+      const cnt = new Map();
+      base.forEach(r => { const v = val(k, r); cnt.set(v, (cnt.get(v) || 0) + 1); });
+      (PK.xf[k] ? [...PK.xf[k]] : []).forEach(v => { if (!cnt.has(v)) cnt.set(v, 0); });
+      const vals = [...cnt.keys()].sort((a, c) => k === 'buy' ? -ord(k, a, c) : ord(k, a, c));
+      const sel = new Set(PK.xf[k] ? [...PK.xf[k]] : vals);
+      const p = document.createElement('div');
+      p.id = 'dhPkPop';
+      const box = ov.firstElementChild.nextElementSibling;
+      const rb = b.getBoundingClientRect(), rx = box.getBoundingClientRect();
+      p.style.cssText = `position:absolute;z-index:5;top:${rb.bottom - rx.top + 4}px;left:${Math.max(8, Math.min(rb.left - rx.left - 8, rx.width - 268))}px;width:260px;background:var(--t-subtle);border:1px solid var(--t-border);border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.5);padding:8px;font-size:12px;display:flex;flex-direction:column;gap:6px`;
+      const sortBox = k === 'buy' ? `<div style="display:flex;flex-direction:column;gap:2px;border-bottom:1px solid var(--t-border);padding-bottom:6px"><label><input type="radio" name="pksort" value="new"${PK.sort === 'new' ? ' checked' : ''}> ↓ Ngày mua gần nhất trước</label><label><input type="radio" name="pksort" value="old"${PK.sort === 'old' ? ' checked' : ''}> ↑ Ngày mua cũ nhất trước</label><label><input type="radio" name="pksort" value=""${!PK.sort ? ' checked' : ''}> Không sắp xếp</label></div>` : '';
+      p.innerHTML = sortBox + `<input data-pq placeholder="Tìm giá trị…" style="${inp}"><label style="font-weight:600"><input type="checkbox" data-pall> (Chọn tất cả)</label><div data-plist style="max-height:240px;overflow:auto;display:flex;flex-direction:column"></div><div style="display:flex;gap:6px;justify-content:flex-end"><button type="button" data-pclr style="${btn('padding:3px 10px;font-size:12px')}">Xoá lọc cột</button><button type="button" data-pok style="${btn('padding:3px 12px;font-size:12px;background:#1f6feb;color:#fff;border-color:#1f6feb')}">OK</button></div>`;
+      box.appendChild(p);
+      const lst = p.querySelector('[data-plist]'), all = p.querySelector('[data-pall]'), pq = p.querySelector('[data-pq]');
+      const shown = () => { const s = pq.value.trim().toLowerCase(); return vals.filter(v => !s || v.toLowerCase().includes(s)); };
+      const paint = () => {
+        const sh = shown();
+        lst.innerHTML = sh.map(v => `<label><input type="checkbox" data-pv="${esc(v)}"${sel.has(v) ? ' checked' : ''}> <span style="flex:1;overflow:hidden;text-overflow:ellipsis">${esc(v)}</span><span style="color:var(--t-fg-subtle)">${cnt.get(v)}</span></label>`).join('') || '<div style="color:var(--t-fg-muted);padding:4px">Không có giá trị</div>';
+        all.checked = sh.length > 0 && sh.every(v => sel.has(v));
+        all.indeterminate = !all.checked && sh.some(v => sel.has(v));
+      };
+      paint();
+      pq.addEventListener('input', paint);
+      all.addEventListener('change', () => { shown().forEach(v => { if (all.checked) sel.add(v); else sel.delete(v); }); paint(); });
+      lst.addEventListener('change', e => { const c = e.target.closest('[data-pv]'); if (!c) return; if (c.checked) sel.add(c.dataset.pv); else sel.delete(c.dataset.pv); paint(); });
+      p.querySelectorAll('[name="pksort"]').forEach(r => r.addEventListener('change', () => { PK.sort = r.value; $('#dhPickSort').value = PK.sort; drawPick(); }));
+      p.querySelector('[data-pclr]').onclick = () => { delete PK.xf[k]; popClose(); drawPick(); };
+      p.querySelector('[data-pok]').onclick = () => { if (vals.every(v => sel.has(v))) delete PK.xf[k]; else PK.xf[k] = new Set(sel); popClose(); drawPick(); };
+      pq.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); p.querySelector('[data-pok]').click(); } });
+      pq.focus();
     }
     ov.addEventListener('click', e => {
       if (e.target === ov || e.target.closest('[data-pk="x"]')) { close(); return; }
+      const fb = e.target.closest('[data-pkc]');
+      if (fb) { e.stopPropagation(); const p = document.getElementById('dhPkPop'); if (p && p.dataset.k === fb.dataset.pkc) { popClose(); return; } popOpen(fb.dataset.pkc, fb); const np = document.getElementById('dhPkPop'); if (np) np.dataset.k = fb.dataset.pkc; return; }
+      if (e.target.closest('#dhPkPop')) return;
+      if (popClose()) return;
       const tr = e.target.closest('tr[data-h]');
       if (tr) pick(tr.dataset.h);
     });
     ov.addEventListener('keydown', e => {
-      if (e.key !== 'Enter') return;
+      if (e.key !== 'Enter' || e.target.closest('#dhPkPop')) return;
       const tr = e.target.closest('tr[data-h]');
       if (tr) { e.preventDefault(); pick(tr.dataset.h); }
       else if (e.target.id === 'dhPickQ' && rows.length === 1) { e.preventDefault(); pick(rows[0].h); }
     });
     $('#dhPickQ').value = PK.q;
-    $('[data-pkf="kind"]').value = PK.kind;
+    $('#dhPickSort').value = PK.sort;
     $('#dhPickFree').checked = PK.free;
     $('#dhPickQ').addEventListener('input', e => { PK.q = e.target.value; drawPick(); });
+    $('#dhPickSort').addEventListener('change', e => { PK.sort = e.target.value; drawPick(); });
     $('#dhPickFree').addEventListener('change', e => { PK.free = e.target.checked; drawPick(); });
-    ov.querySelectorAll('[data-pkf]').forEach(el => el.addEventListener('change', () => { PK[el.dataset.pkf] = el.value; drawPick(); }));
+    $('#dhPickClr').addEventListener('click', () => { PK.xf = {}; PK.sort = ''; $('#dhPickSort').value = ''; popClose(); drawPick(); });
     $('#dhPickQ').focus();
     try {
       const d = await api('state?view=mine');
@@ -1374,32 +1443,24 @@
       items = d.items || [];
       S.labels = d.labels || S.labels;
       S.colors = d.colors || S.colors;
-      if (d.sys) S.sys = d.sys;
+      if (d.sys) S.sys = Object.assign({ pend: SYS_PEND }, d.sys);
       S.auto = d.auto || S.auto;
       items.forEach(it => {
         const have = new Set((it.subs || []).map(x => x.s));
         const extra = Object.keys(it.use || {}).filter(s => s && !have.has(s));
         if (extra.length) it.subs = (it.subs || []).concat(extra.map(s => ({ s, n: 0 })));
       });
-      const fill = (k, label, none, vals) => {
-        const el = $(`[data-pkf="${k}"]`);
-        el.innerHTML = `<option value="">${label}</option>` + [...new Set(vals)].filter(Boolean).map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('') + `<option value="__none">${none}</option>`;
-        el.value = PK[k];
-        if (el.value !== PK[k]) { PK[k] = ''; el.value = ''; }
-      };
-      fill('g', 'Tất cả nhóm', '(Chưa có nhóm)', S.labels.grp || []);
-      fill('s', 'Tất cả trạng thái', '(Chưa có trạng thái)', [...Object.values(S.sys), ...(S.labels.stt || []), ...items.map(it => it.stt)]);
       drawPick();
     } catch (e) { if (ov.isConnected) { $('#dhPickInfo').textContent = '⚠️ Không tải được Kho của tôi: ' + e.message; $('#dhPickInfo').style.color = 'var(--t-danger)'; } }
   };
-  window.dhPickTo = function (id) {
+  window.dhPickTo = function (id, opt) {
     window.dhPick(u => {
       const el = document.getElementById(id);
       if (!el) return;
       el.value = u;
       el.dispatchEvent(new Event('input', { bubbles: true }));
       el.focus();
-    });
+    }, opt);
   };
 
   window.dhInit = function () {

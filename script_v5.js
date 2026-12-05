@@ -17296,6 +17296,17 @@ function wstB301Opt(id, d, src) {
   return '<div class="wb-optg"><div><h4>⚙ Tuỳ chọn src</h4>' + srcs + '</div><div><h4>Tắt trỏ &amp; xóa src</h4>' + rms + '<div class="wb-sub" style="margin-top:4px">Gỡ web gốc: khi Hoàn thành, web 301 đầu tiên còn lại trong chuỗi thành web gốc mới.</div></div></div>';
 }
 
+function wstB301Pick(id) {
+  if (typeof dhPickTo !== 'function') return;
+  const taken = new Map();
+  WB.ids.forEach((x, i) => {
+    if (String(x) === String(id) || wstB301Block(x)) return;
+    const h = wst301Host(WB.dest[x] || '').toLowerCase().replace(/[/?#].*$/, '').replace(/:\d+$/, '').replace(/^www\./, '');
+    if (h) taken.set(h, '#' + (i + 1) + ' ' + ((wstB301W(x) || {}).brand || ''));
+  });
+  dhPickTo('wstB301D_' + id, { taken });
+}
+
 function wstB301Draw() {
   const bd = document.getElementById('wstB301Bd');
   if (!bd) return;
@@ -17315,7 +17326,7 @@ function wstB301Draw() {
       + '<td><b>' + wst301Esc(w.brand || '') + '</b><div class="wb-sub">' + wst301Esc(team) + '</div></td>'
       + '<td><div class="wb-h">' + wst301Esc(wst301Host(cur.url)) + '</div><div class="wb-sub">gốc: ' + wst301Esc(wst301Host(w.url)) + (d ? ' · chuỗi ' + d.kids.length : '') + '</div></td>'
       + '<td>' + (d ? '<div class="wb-srcc"><span style="color:var(--t-fg2)">' + wst301Esc(src) + '</span><span class="wb-sub">' + (wst301Key(src) === wst301Key(d.defSrc) ? 'mặc định' : 'đã đổi') + '</span>' + (n ? '<span class="wb-badge">gỡ ' + n + ' web</span>' : '') + '<button type="button" class="btn btn-outline btn-sm" data-open="' + id + '" style="font-size:11px;padding:2px 8px">⚙ Src / ngắt trỏ ' + (open ? '▾' : '▸') + '</button></div>' : '<span class="wb-sub">—</span>') + '</td>'
-      + '<td>' + (d ? '<div class="wb-dest"><input class="wb-in" id="wstB301D_' + id + '" data-d="' + id + '" value="' + wst301Esc(WB.dest[id] || '') + '" placeholder="vd: m.site-moi.com"><button type="button" class="btn btn-sm" title="Chọn URL đích từ Săn domain → Kho của tôi" onclick="dhPickTo(\'wstB301D_' + id + '\')" style="background:var(--t-muted) !important;color:var(--t-fg) !important;border:1px solid var(--t-border) !important;padding:2px 8px">📦</button></div>' : '<span class="wb-sub">—</span>') + '</td>'
+      + '<td>' + (d ? '<div class="wb-dest"><input class="wb-in" id="wstB301D_' + id + '" data-d="' + id + '" value="' + wst301Esc(WB.dest[id] || '') + '" placeholder="vd: m.site-moi.com"><button type="button" class="btn btn-sm" title="Chọn URL đích từ Săn domain → Kho của tôi" onclick="wstB301Pick(\'' + id + '\')" style="background:var(--t-muted) !important;color:var(--t-fg) !important;border:1px solid var(--t-border) !important;padding:2px 8px">📦</button></div>' : '<span class="wb-sub">—</span>') + '</td>'
       + '<td data-c="' + id + '" style="font-size:12px"></td></tr>'
       + (open ? '<tr class="opt"><td colspan="6">' + wstB301Opt(id, d, src) + '</td></tr>' : '');
   }).join('');
