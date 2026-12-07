@@ -71,6 +71,38 @@
     }
   }
 
+  async function ncsv(wid, url, onProg, isCancel) {
+    let id;
+    try { id = (await j('ncsv', { wid, url })).id; } catch (e) { return { error: e.message }; }
+    let last = '';
+    const lab = labelOf(wid);
+    for (;;) {
+      await sleep(1500);
+      if (isCancel && isCancel()) { j('cancel', { ids: [id] }).catch(() => {}); return { error: 'Đã dừng', cancelled: true }; }
+      let v;
+      try { v = await j('job?id=' + encodeURIComponent(id)); } catch (e) { return { error: e.message }; }
+      if (v.st === 'done') return { res: v.res || {} };
+      if (v.st === 'err') return { error: v.err || 'Tiện ích báo lỗi' };
+      if (v.st === 'cancel') return { error: 'Việc đã bị huỷ', cancelled: true };
+      const txt = v.st === 'q' ? (v.paused ? '⏸ máy ' + lab + ' đang tạm dừng' : !v.online ? '📴 máy ' + lab + ' đang offline, chờ máy bật…' : 'chờ máy ' + lab + ' nhận việc')
+        : '📥 máy ' + lab + ': ' + (v.prog || 'đang mở Namecheap');
+      if (onProg && txt !== last) { last = txt; try { onProg(txt, v); } catch (e) {} }
+    }
+  }
+
+  async function fillSel(sel) {
+    let list = [];
+    try { list = await workers(true); } catch (e) { sel.innerHTML = '<option value="">lỗi tải danh sách máy</option>'; return false; }
+    if (!list.length) { sel.innerHTML = '<option value="">chưa có máy nào kết nối</option>'; return false; }
+    const me = mine();
+    const keep = sel.value;
+    const ord = list.slice().sort((a, b) => (b.wid === me) - (a.wid === me) || (b.online - a.online));
+    sel.innerHTML = ord.map((w) => '<option value="' + esc(w.wid) + '">' + esc(w.label) + (w.wid === me ? ' (trình duyệt này)' : '') + ' · ' + (w.online ? (w.paused ? 'tạm dừng' : w.busy ? 'đang bận' : 'online') : 'offline') + '</option>').join('');
+    const has = (id) => id && list.some((w) => w.wid === id);
+    sel.value = has(keep) ? keep : has(me) ? me : (ord.find((w) => w.online) || ord[0]).wid;
+    return true;
+  }
+
   const SRC_KEY = 'nth_src';
   const getPref = () => { try { return JSON.parse(localStorage.getItem(SRC_KEY) || '{}'); } catch (e) { return {}; } };
   const setPref = (o) => { try { localStorage.setItem(SRC_KEY, JSON.stringify(o)); } catch (e) {} };
@@ -125,7 +157,7 @@
     m.id = 'nthPanel';
     m.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9998;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box';
     m.innerHTML = '<div style="background:var(--card-bg,#1e2530);color:var(--text,#e6e6e6);border:1px solid var(--gray-border,#34495e);border-radius:10px;width:100%;max-width:860px;max-height:90vh;overflow:auto;box-shadow:0 10px 30px rgba(0,0,0,.5)">'
-      + '<div style="padding:14px 18px;border-bottom:1px solid var(--gray-border,#34495e);display:flex;align-items:center;gap:10px"><b style="font-size:15px">🤖 Tiện ích nthieu Agent</b><span style="font-size:12px;color:var(--text-muted)">máy làm việc thay Serper: check index site:, check rank (top 30, desktop)</span><button data-x="close" class="btn btn-sm btn-outline" style="margin-left:auto">Đóng</button></div>'
+      + '<div style="padding:14px 18px;border-bottom:1px solid var(--gray-border,#34495e);display:flex;align-items:center;gap:10px"><b style="font-size:15px">🤖 Tiện ích nthieu Agent</b><span style="font-size:12px;color:var(--text-muted)">máy làm việc trên trình duyệt: check index site:, check rank (top 30, desktop), lấy CSV Namecheap Beast Mode về Kho domain</span><button data-x="close" class="btn btn-sm btn-outline" style="margin-left:auto">Đóng</button></div>'
       + '<div style="padding:14px 18px"><div data-k="me" style="margin-bottom:12px"></div><div data-k="list"></div>'
       + '<div style="font-size:11px;color:var(--text-muted);margin-top:10px;line-height:1.6">Mỗi máy làm lần lượt từng việc. Gặp CAPTCHA, tiện ích bật cửa sổ làm việc lên và chờ bạn giải (tối đa 10 phút) rồi tự chạy tiếp. Giãn cách = thời gian chờ ngẫu nhiên giữa 2 lần tải trang Google.</div></div></div>';
     document.body.appendChild(m);
@@ -198,5 +230,5 @@
     timer = setInterval(() => { if (!document.body.contains(m)) { clearInterval(timer); return; } paint(); }, 3000);
   }
 
-  window.NTH = { panel, serp, workers, pair, srcBox, fillSrc, readSrc, mine, installed };
+  window.NTH = { panel, serp, ncsv, fillSel, workers, pair, srcBox, fillSrc, readSrc, mine, installed };
 })();

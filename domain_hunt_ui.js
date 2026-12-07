@@ -127,6 +127,43 @@
     return { rows: out, taken };
   }
 
+  const impMsg = (d, taken) => `Thêm ${d.added} domain vào hàng chờ kiểm · bỏ ${taken} đã có chủ · ${d.dup} đã có sẵn${d.failed ? ' · ' + d.failed + ' đã kiểm không đạt trước đó' : ''}${d.deleted ? ' · ' + d.deleted + ' đã xoá trước đó (muốn kiểm lại thì dùng Nhập thủ công)' : ''}${d.used ? ' · ' + d.used + ' đã bị loại vì đang dùng 301' : ''}${d.bad ? ' · ' + d.bad + ' sai định dạng' : ''}`;
+
+  async function ncFill() {
+    const sel = root.querySelector('#dhNcWid');
+    if (!sel || !window.NTH || sel.dataset.busy) return;
+    sel.dataset.busy = '1';
+    sel._t = Date.now();
+    try { await window.NTH.fillSel(sel); sel.dataset.filled = '1'; } finally { delete sel.dataset.busy; }
+  }
+
+  async function ncRun() {
+    const $ = id => root.querySelector('#' + id);
+    const info = $('dhNcInfo'), b = root.querySelector('[data-a="ncsv"]');
+    const url = $('dhNcUrl').value.trim();
+    if (!window.NTH) { say('Dashboard chưa tải agent_ui.js — tải lại trang (Ctrl+F5)', '#d29922'); return; }
+    if (!url) { say('Dán link share Namecheap Beast Mode vào ô trước', '#d29922'); $('dhNcUrl').focus(); return; }
+    if (!$('dhNcWid').value) await ncFill();
+    const wid = $('dhNcWid').value;
+    if (!wid) { say('Chưa có máy nào kết nối tiện ích nthieu Agent — vào Theo dõi web → 🤖 Tiện ích để kết nối', '#d29922', 8000); return; }
+    if (S.ncBusy) return;
+    S.ncBusy = true;
+    b.disabled = true;
+    info.style.color = '';
+    info.textContent = 'đang giao việc…';
+    try {
+      const r = await window.NTH.ncsv(wid, url, txt => { info.textContent = txt; });
+      if (r.error) { info.style.color = '#e74c3c'; info.textContent = '⚠️ ' + r.error; say('⚠️ ' + r.error, '#e74c3c', 10000); return; }
+      const d = r.res;
+      const m = d.rows ? impMsg(d, d.taken) : 'CSV không có domain nào';
+      info.style.color = d.added ? '#2ecc71' : '#d29922';
+      info.textContent = '✓ ' + m;
+      say(m, d.added ? '' : '#d29922', 10000);
+      $('dhNcUrl').value = '';
+      await load();
+    } finally { S.ncBusy = false; b.disabled = false; }
+  }
+
   async function importFiles(files) {
     let all = [], taken = 0, names = [];
     for (const f of files) {
@@ -138,7 +175,7 @@
     if (!all.length) { say(`Không có domain còn trống nào trong file (bỏ ${taken} domain đã có chủ)`, '#d29922'); return; }
     try {
       const d = await api('import', { rows: all, src: names.join(', ') });
-      say(`Thêm ${d.added} domain vào hàng chờ kiểm · bỏ ${taken} đã có chủ · ${d.dup} đã có sẵn${d.failed ? ' · ' + d.failed + ' đã kiểm không đạt trước đó' : ''}${d.deleted ? ' · ' + d.deleted + ' đã xoá trước đó (muốn kiểm lại thì dùng Nhập thủ công)' : ''}${d.used ? ' · ' + d.used + ' đã bị loại vì đang dùng 301' : ''}${d.bad ? ' · ' + d.bad + ' sai định dạng' : ''}`, d.added ? '' : '#d29922', 10000);
+      say(impMsg(d, taken), d.added ? '' : '#d29922', 10000);
       await load();
     } catch (e) { fail(e); }
   }
@@ -619,6 +656,13 @@
         <input type="file" id="dhFile" accept=".csv,text/csv" multiple style="display:none">
         <span style="${btn(pri)}">📂 Chọn file CSV</span> hoặc kéo thả file vào đây · chỉ lấy dòng <b>available</b>, domain đã có sẵn thì bỏ qua
       </label>
+      <div id="dhNcRow" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--t-fg-muted)">
+        <b style="color:var(--t-fg);white-space:nowrap" title="Không cần tải file: tiện ích nthieu Agent trên máy được chọn tự mở link share, bấm Export của Namecheap và đẩy CSV thẳng về đây. Trên trang Beast Mode cũng có nút 📥 Đẩy về Kho cạnh Export.">🤖 Link share Beast Mode</b>
+        <input id="dhNcUrl" placeholder="dán link Share của Namecheap Beast Mode (…&amp;type=beast&amp;share=…)" style="flex:1;min-width:260px;max-width:560px;background:var(--t-canvas);color:var(--t-fg);border:1px solid var(--t-border);border-radius:6px;padding:6px 8px;font-size:12px;font-family:inherit">
+        <select id="dhNcWid" title="Máy chạy tiện ích nthieu Agent" style="max-width:240px;background:var(--t-canvas);color:var(--t-fg);border:1px solid var(--t-border);border-radius:6px;padding:5px 6px;font-size:12px;font-family:inherit"><option value="">đang tải máy…</option></select>
+        <button data-a="ncsv" style="${btn(pri)}">📥 Lấy CSV về kho</button>
+        <span id="dhNcInfo"></span>
+      </div>
       <div id="dhWantRow" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--t-fg-muted)">
         <b style="color:var(--t-fg);white-space:nowrap" title="Domain có 1 trong các sub này (đúng nguyên tên sub, chỉ cần 1 trang trên Wayback) vào thẳng Kho chờ, không cần đủ số subdomain. Dùng chung cho mọi tài khoản.">🎯 Sub mong muốn</b>
         <input id="dhWant" placeholder="vd: blog, shop, news (cách nhau bằng dấu phẩy)" style="flex:1;min-width:220px;max-width:560px;background:var(--t-canvas);color:var(--t-fg);border:1px solid var(--t-border);border-radius:6px;padding:6px 8px;font-size:12px;font-family:inherit">
@@ -657,11 +701,13 @@
     const top = topOf(S.view);
     put($('dhTop'), TOPS.map(([k, l, vs]) => `<button data-top="${k}" style="${btn('border:0;border-radius:0;' + (top === k ? pri : ''))}">${l}${k === 'sub' ? '' : ` <b>${S.counts[vs[0]] || 0}</b>`}</button>`).join(''));
     $('dhDrop').style.display = $('dhWantRow').style.display = top === 'sub' ? 'flex' : 'none';
+    $('dhNcRow').style.display = top === 'sub' && window.NTH ? 'flex' : 'none';
+    if (top === 'sub' && window.NTH && document.activeElement !== $('dhNcWid') && Date.now() - ($('dhNcWid')._t || 0) > 15000) ncFill();
     $('dhAgedBox').style.display = top === 'aged' ? 'flex' : 'none';
     $('dhTabs').style.display = top === 'sub' ? 'flex' : 'none';
     $('dhWork').style.display = top === 'aged' ? 'none' : '';
     if (top !== 'sub') $('dhHint').textContent = top === 'aged' ? 'Dán aged domain kèm giá vào hàng chờ, tick chọn rồi bấm 📦 Thêm vào Kho domain. Vào kho rồi vẫn gán nhóm, trạng thái, mẻ, giá như domain sub.' : 'Kho domain gồm domain sub + aged domain (cột Dạng). Tick domain / subdomain → 📈 Thêm vào Theo dõi web để làm web gốc.';
-    else $('dhHint').textContent = `Tải CSV xuất từ Namecheap (Beast Mode → Export). VPS tự kiểm subdomain trên Wayback 24/7: có ${S.opt.max ? (S.opt.min || 3) + '–' + S.opt.max : 'từ ' + (S.opt.min || 3)} subdomain thật (đã bỏ cổng đăng nhập/ứng dụng nội bộ), mỗi subdomain từ ${S.opt.pages || 2} trang trở lên thì vào Kho chờ. Có sub mong muốn thì vào Kho chờ luôn.`;
+    else $('dhHint').textContent = `Tải CSV xuất từ Namecheap (Beast Mode → Export), hoặc dán link share để tiện ích nthieu Agent tự lấy CSV. VPS tự kiểm subdomain trên Wayback 24/7: có ${S.opt.max ? (S.opt.min || 3) + '–' + S.opt.max : 'từ ' + (S.opt.min || 3)} subdomain thật (đã bỏ cổng đăng nhập/ứng dụng nội bộ), mỗi subdomain từ ${S.opt.pages || 2} trang trở lên thì vào Kho chờ. Có sub mong muốn thì vào Kho chờ luôn.`;
     put($('dhWork'), workerLine());
     const wi = $('dhWant');
     if (document.activeElement !== wi && !wi.dataset.dirty) { const v = S.wants.join(', '); if (wi.value !== v) wi.value = v; }
@@ -1140,6 +1186,7 @@
     if (a === 'batches') { batchOpen(); return; }
     if (a === 'recv') { const b = selBatch(); if (b) recvOpen(b); return; }
     if (a === 'wants') { wantSave(); return; }
+    if (a === 'ncsv') { ncRun(); return; }
     const list = shown();
     const picked = list.filter(it => S.sel.has(it.d));
     const ds = picked.map(it => it.d);
