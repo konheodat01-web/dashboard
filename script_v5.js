@@ -2892,13 +2892,40 @@ async function wstScanSiteIndex(w, opts){
   return wstRecomputeSiteStats(w, posts);
 }
 
-async function wstCheckSelectedSites(){
-  if (!wtApiKey){ if(typeof toast==='function') toast('Chưa có Serper API Key — thiết lập trước','#e74c3c'); return; }
+function wstCheckSelectedSites(){
+  var ids0 = Array.from(_wstSelected || []);
+  var n0 = ids0.map(function(id){ return websites.find(function(w){ return w.id === id; }); }).filter(function(w){ return w && !w.is301 && !wstIsCMB(w) && getWstSite(w.id); });
+  if (!n0.length){ if(typeof toast==='function') toast('Chưa tick site nào (site CMB được bỏ qua)','#e74c3c'); return; }
+  var old = document.getElementById('wstIdxOptModal');
+  if (old) old.remove();
+  var m = document.createElement('div');
+  m.id = 'wstIdxOptModal';
+  m.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9998;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box';
+  m.innerHTML = '<div style="background:var(--card-bg,#1e2530);color:var(--text,#e6e6e6);border:1px solid var(--gray-border,#34495e);border-radius:10px;padding:18px 20px;width:100%;max-width:480px;box-shadow:0 10px 30px rgba(0,0,0,.5)">'
+    + '<div style="font-size:15px;font-weight:700;margin-bottom:6px">Check index (site:domain)</div>'
+    + '<div style="font-size:12px;color:var(--text-muted);margin-bottom:6px;line-height:1.5">' + n0.length + ' website 301 đang chạy:<br>' + n0.slice(0, 8).map(function(w){ return '• ' + escHtmlAttr(w.brand) + ' → ' + escHtmlAttr(wstCurrentUrl(w)); }).join('<br>') + (n0.length > 8 ? '<br>…' : '') + '<br>Chỉ tính đã index khi Google có đúng URL đó (không tính trang con).</div>'
+    + NTH.srcBox('idx', 'Serper: mỗi site 1 credit, thêm 1 lượt nếu site nhiều trang (còn ' + wtSerperCredits + ' credit). Tiện ích: tìm Google thật trên máy đã chọn, tối đa 3 trang kết quả, không tốn credit.')
+    + '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px"><button id="wstIdxOptCancel" class="btn btn-sm btn-outline">Huỷ</button><button id="wstIdxOptGo" class="btn btn-sm" style="background:#3498db;color:#fff;border:none">Bắt đầu check</button></div></div>';
+  document.body.appendChild(m);
+  NTH.fillSrc('idx');
+  var close = function(){ m.remove(); };
+  m.addEventListener('click', function(e){ if (e.target === m) close(); });
+  document.getElementById('wstIdxOptCancel').onclick = close;
+  document.getElementById('wstIdxOptGo').onclick = function(){
+    var src = NTH.readSrc('idx');
+    if (src.mode === 'serper' && !wtApiKey){ if(typeof toast==='function') toast('Chưa có Serper API Key — thiết lập trước','#e74c3c'); return; }
+    if (src.mode === 'ext' && !src.wid){ if(typeof toast==='function') toast('Chưa có máy nào chạy tiện ích — bấm 🤖 Tiện ích để kết nối','#e74c3c'); return; }
+    close();
+    wstRunCheckSelectedSites(src);
+  };
+}
+
+async function wstRunCheckSelectedSites(src){
+  var ext = src && src.mode === 'ext';
   var ids = Array.from(_wstSelected || []);
   var sites = ids.map(function(id){ return websites.find(function(w){ return w.id === id; }); })
                  .filter(function(w){ return w && !w.is301 && !wstIsCMB(w) && getWstSite(w.id); });
   if (!sites.length){ if(typeof toast==='function') toast('Chưa tick site nào (site CMB được bỏ qua)','#e74c3c'); return; }
-  if (!confirm('Check index ' + sites.length + ' website 301 đang chạy của các site đã chọn bằng Serper (site:domain)?\n' + sites.slice(0, 8).map(function(w){ return '• ' + w.brand + ' → ' + wstCurrentUrl(w); }).join('\n') + (sites.length > 8 ? '\n…' : '') + '\n\nChỉ tính đã index khi Google có đúng URL đó (không tính trang con). Mỗi site 1 credit, thêm 1 lượt tìm sâu nếu site có nhiều trang mà chưa thấy URL. Còn ' + wtSerperCredits + ' credit. Check index từng bài viết: dùng tab Quản lý nội dung.')) return;
 
   _wstScanAbort = false;
   var bar = wstShowScanProgress();
@@ -2906,10 +2933,11 @@ async function wstCheckSelectedSites(){
   for (var i = 0; i < sites.length; i++){
     if (_wstScanAbort) break;
     var w = sites[i];
-    bar.set('Check index ' + wstCurrentUrl(w) + ' (' + (i+1) + '/' + sites.length + ') · còn ' + wtSerperCredits + ' credit', done/sites.length*100);
-    var r = await wstDomainIndexSerper(w.id);
+    var head = 'Check index ' + wstCurrentUrl(w) + ' (' + (i+1) + '/' + sites.length + ')';
+    bar.set(head + (ext ? ' · tiện ích ' + src.label : ' · còn ' + wtSerperCredits + ' credit'), done/sites.length*100);
+    var r = await wstDomainIndexSerper(w.id, ext ? { src: src, onProg: (function(h, d){ return function(t){ bar.set(h + ' · ' + t, d); }; })(head, done/sites.length*100), isCancel: function(){ return _wstScanAbort; } } : null);
     results.push({ brand: w.brand || '', domain: (r && r.domain) || wstCurrentUrl(w), indexed: !!(r && r.indexed), others: (r && r.others) || 0, error: r ? (r.error || '') : 'Không check được' });
-    if (r && r.error){ err = r.error; if (/API Key/.test(r.error)) break; }
+    if (r && r.error){ err = r.error; if (/API Key/.test(r.error) || ext) break; }
     else if (r){ if (r.indexed) yes++; else no++; }
     done++;
   }
@@ -2918,17 +2946,24 @@ async function wstCheckSelectedSites(){
   bar.done((_wstScanAbort ? 'Đã dừng — ' : 'Xong! ') + 'Đã check ' + (yes + no) + '/' + sites.length + ' website 301: ' + yes + ' đã index · ' + no + ' chưa index' + (err ? ' · lỗi: ' + err : ''), results);
 }
 
-async function wstDomainIndexSerper(wsId){
+async function wstDomainIndexSerper(wsId, opt){
   const w = websites.find(x => x.id === wsId);
   const site = getWstSite(wsId);
   if (!w || !site) return null;
-  if (!wtApiKey) return { error: 'Chưa có Serper API Key' };
+  const ext = !!(opt && opt.src && opt.src.mode === 'ext');
+  if (!ext && !wtApiKey) return { error: 'Chưa có Serper API Key' };
   const domain = wstCurrentUrl(w).toLowerCase();
   if (!domain) return null;
   const pk = _wstPageKey(domain);
   try {
     let organic = [], indexed = false;
-    for (const num of [10, 100]) {
+    if (ext) {
+      const r = await NTH.serp(opt.src.wid, { q: `site:${domain}`, pages: 3, stop: ['=' + pk] }, opt.onProg, opt.isCancel);
+      if (r.error) return { error: r.error, domain };
+      organic = r.items.map(x => ({ position: x.pos, link: x.url, title: x.title }));
+      indexed = organic.some(o => _wstPageKey(o.link) === pk);
+    }
+    for (const num of (ext ? [] : [10, 100])) {
       const res = await fetch('https://google.serper.dev/search', {
         method: 'POST',
         headers: { 'X-API-KEY': wtApiKey, 'Content-Type': 'application/json' },
@@ -2948,15 +2983,16 @@ async function wstDomainIndexSerper(wsId){
     const tbDay = todayVN();
     if (!site.entries) site.entries = [];
     const last = site.entries.slice().sort((a,b)=>b.date.localeCompare(a.date))[0];
-    if (last && last.date === tbDay) { last.indexed = finalStatus; last.idxBy = 'serper'; }
+    const by = ext ? 'ext' : 'serper';
+    if (last && last.date === tbDay) { last.indexed = finalStatus; last.idxBy = by; }
     else site.entries.push({
       id: 'wste'+Date.now(), date: tbDay,
       rank: (last && last.rank !== undefined) ? last.rank : 'Out 100',
       backlinks: (last && last.backlinks !== undefined) ? last.backlinks : null,
-      indexed: finalStatus, idxBy: 'serper', moBot: site.moBot || 'Mở', note: ''
+      indexed: finalStatus, idxBy: by, moBot: site.moBot || 'Mở', note: ''
     });
     site.lastUpdatedAt = tbDay;
-    wstAddChangelog(wsId, 'manual_entry', `Kiểm tra Index ${domain} bằng Serper: ${indexed ? 'Đã Index ✅ (đúng URL)' : 'Chưa Index ❌' + (others ? ` (Google có ${others} trang khác của site nhưng không có đúng URL này)` : '')}`);
+    wstAddChangelog(wsId, 'manual_entry', `Kiểm tra Index ${domain} bằng ${ext ? 'tiện ích (máy ' + opt.src.label + ')' : 'Serper'}: ${indexed ? 'Đã Index ✅ (đúng URL)' : 'Chưa Index ❌' + (others ? ` (Google có ${others} trang khác của site nhưng không có đúng URL này)` : '')}`);
     try{ localStorage.setItem('wt_site_tracking', JSON.stringify(siteTracking)); }catch(e){}
     return { indexed: indexed, domain: domain, others: others };
   } catch(e){ return { error: e.message }; }
@@ -2995,7 +3031,7 @@ function wstShowScanProgress(){
   box.id = 'wstScanBar';
   box.style.cssText = 'position:fixed;right:18px;bottom:18px;z-index:9999;background:var(--t-subtle);border:1px solid var(--t-border);border-radius:10px;padding:12px 14px;width:320px;box-shadow:0 8px 28px rgba(0,0,0,.4);color:var(--t-fg2);font-size:12px';
   box.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">'
-    + '<b>🔎 Check index (Serper)</b>'
+    + '<b>🔎 Check index</b>'
     + '<button id="wstScanStop" onclick="_wstScanAbort=true;this.textContent=\'Đang dừng...\'" style="background:#e74c3c;color:#fff;border:none;border-radius:5px;padding:3px 8px;cursor:pointer;font-size:11px">Dừng</button></div>'
     + '<div id="wstScanMsg" style="color:var(--t-fg-muted);margin-bottom:6px">Bắt đầu...</div>'
     + '<div style="height:6px;background:var(--t-canvas);border-radius:4px;overflow:hidden"><div id="wstScanFill" style="height:100%;width:0;background:var(--t-success);transition:width .3s"></div></div>';
@@ -3735,7 +3771,9 @@ async function wstFetchRank(wsId, opt) {
   
   if(w && wstIsCMB(w)) return {cmb: true, keyword, rank: 'CMB'};   // đang cấu hình bot -> không tốn API
   if(!w || !keyword) return {error: "Chua c\u00f3 t\u1eeb kh\u00f3a", keyword: ''};
-  if(!wtApiKey) return {error: "Chua c\u00f3 API Key", keyword};
+  const ext = !!(opt && opt.src && opt.src.mode === 'ext');
+  const OUT = ext ? 'Out 30' : 'Out 100';
+  if(!ext && !wtApiKey) return {error: "Chua c\u00f3 API Key", keyword};
 
   const url = 'https://google.serper.dev/search';
   const headers = { 'X-API-KEY': wtApiKey, 'Content-Type': 'application/json' };
@@ -3744,21 +3782,32 @@ async function wstFetchRank(wsId, opt) {
   const bodyM = JSON.stringify({ q: keyword, gl: 'vn', hl: 'vi', location: 'Vietnam', device: 'mobile', num: 100 });
   
   try {
+    let dataD, dataM;
+    if (ext) {
+      let tu = w.url;
+      if (!w.is301) { const k = websites.filter(x=>x.is301&&x.sourceUrl&&((x.sourceUrl===w.url||x.sourceUrl===(w.url||'').replace(/\/$/,'')) || (x.sourceUrl===w.brand))); if (k.length) tu = k[k.length-1].url || k[k.length-1].sourceUrl || w.url; }
+      const stop = useChain ? [] : [(tu||'').replace(/^https?:\/\//,'').replace(/\/(.*)$/,'').toLowerCase().replace(/^www\./,'')];
+      const r = await NTH.serp(opt.src.wid, { q: keyword, pages: 3, stop }, opt.onProg, opt.isCancel);
+      if (r.error) return { error: r.error, keyword, ext: true, cancelled: !!r.cancelled };
+      dataD = { organic: r.items.map(x => ({ position: x.pos, link: x.url, title: x.title })) };
+      dataM = { organic: [] };
+    } else {
     const [resD, resM] = await Promise.all([
         fetch(url, { method: 'POST', headers, body: bodyD }),
         fetch(url, { method: 'POST', headers, body: bodyM })
     ]);
-    const dataD = await resD.json();
-    const dataM = await resM.json();
+    dataD = await resD.json();
+    dataM = await resM.json();
     
     if(dataD.message === "Unauthorized." || dataD.statusCode === 403) {
         return {error: "API Key bị sai hoặc đã hết lượt!"};
     }
+    }
     
-    let costD = dataD.credits || 0;
-    let costM = dataM.credits || 0;
-    if(dataD.organic && !costD) costD = 1;
-    if(dataM.organic && !costM) costM = 1;
+    let costD = ext ? 0 : (dataD.credits || 0);
+    let costM = ext ? 0 : (dataM.credits || 0);
+    if(!ext && dataD.organic && !costD) costD = 1;
+    if(!ext && dataM.organic && !costM) costM = 1;
     
     let totalCost = costD + costM;
     if(totalCost > 0) {
@@ -3833,13 +3882,13 @@ async function wstFetchRank(wsId, opt) {
       last = {id:'wste'+Date.now(), date:tbDay, rank: '', indexed: last ? last.indexed : '', moBot:site.moBot||'Mở', note:''};
       site.entries.push(last);
     }
-    last.rank = finalRankStr || "Out 100";
+    last.rank = finalRankStr || OUT;
     if (useChain) { last.rankChain = chainHits; last.rankChainAll = chainDomains; last.rankVia = rankVia; }
     else { delete last.rankChain; delete last.rankChainAll; delete last.rankVia; }
     saveWsTrack(wsId);
-    const chainLog = useChain ? ` · chuỗi 301 (${chainDomains.length} domain): ${chainHits.length ? chainHits.map(x => x.d + ' PC ' + (x.pc || '-') + '/MB ' + (x.mb || '-')).join(', ') : 'không domain nào lọt top 100'}` : '';
-    wstAddChangelog(wsId, 'rank_check', `Check rank Serper từ khóa: "${keyword}" - Hạng: ${finalRankStr || 'Out 100'}${chainLog}`);
-    return {success: true, rank: finalRankStr || "Out 100", rankD, rankM, keyword, chain: useChain, chainDomains, chainHits, rankVia};
+    const chainLog = useChain ? ` · chuỗi 301 (${chainDomains.length} domain): ${chainHits.length ? chainHits.map(x => x.d + ' PC ' + (x.pc || '-') + '/MB ' + (x.mb || '-')).join(', ') : 'không domain nào lọt top ' + (ext ? 30 : 100)}` : '';
+    wstAddChangelog(wsId, 'rank_check', `Check rank ${ext ? 'tiện ích (máy ' + opt.src.label + ', top 30 desktop)' : 'Serper'} từ khóa: "${keyword}" - Hạng: ${finalRankStr || OUT}${chainLog}`);
+    return {success: true, rank: finalRankStr || OUT, rankD, rankM, keyword, chain: useChain, chainDomains, chainHits, rankVia, ext};
   } catch(e) {
     return {error: "Lỗi kết nối API"};
   }
@@ -3848,7 +3897,7 @@ async function wstFetchRank(wsId, opt) {
 function wstFormatRankUI(rankStr) {
     if(!rankStr) return '<span style="color:var(--text-muted)">N/A</span>';
     if(typeof rankStr !== 'string') rankStr = rankStr.toString();
-    if(rankStr === "Out 100") return '<span style="color:#7f8c8d;background:#f1f2f6;padding:2px 6px;border-radius:4px;font-size:11px">Out 100</span>';
+    if(/^Out \d+$/.test(rankStr)) return '<span style="color:#7f8c8d;background:#f1f2f6;padding:2px 6px;border-radius:4px;font-size:11px">' + rankStr + '</span>';
     
     let isError = rankStr.includes('Lỗi') || rankStr.includes('API');
     if(isError) return rankStr; 
@@ -3891,7 +3940,6 @@ function escHtmlAttr(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;
 
 function wstBulkCheckRank() {
   if(!_wstSelected || !_wstSelected.size) { toast("Vui lòng tick chọn website cần check rank!", "#e67e22"); return; }
-  if(!wtApiKey) { toast("Vui lòng thiết lập ValueSERP API Key trước!", "#e74c3c"); openWstApiSettings(); return; }
   const old = document.getElementById('wstRankOptModal');
   if (old) old.remove();
   const n = _wstSelected.size;
@@ -3901,37 +3949,45 @@ function wstBulkCheckRank() {
   m.innerHTML = `
     <div style="background:var(--card-bg,#1e2530);color:var(--text,#e6e6e6);border:1px solid var(--gray-border,#34495e);border-radius:10px;padding:18px 20px;width:100%;max-width:440px;box-shadow:0 10px 30px rgba(0,0,0,.5)">
       <div style="font-size:15px;font-weight:700;margin-bottom:6px">Check Rank</div>
-      <div style="font-size:12px;color:var(--text-muted);margin-bottom:14px">${n} web đã chọn · mỗi web 2 lượt Serper (PC + Mobile)</div>
+      <div style="font-size:12px;color:var(--text-muted);margin-bottom:14px">${n} web đã chọn</div>
       <label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer;font-size:13px;line-height:1.45;padding:10px;border:1px solid var(--gray-border,#34495e);border-radius:8px">
         <input type="checkbox" id="wstRankChainChk" ${wstRankChainPref() ? 'checked' : ''} style="margin-top:3px;width:16px;height:16px;flex-shrink:0">
         <span><b>Check cả chuỗi 301</b><br><span style="font-size:11px;color:var(--text-muted)">Domain nào trong chuỗi 301 hiện tại (web gốc → các domain 301) xuất hiện trong top 100 cũng được tính hạng, kèm báo cụ thể domain nào ở vị trí nào. Không tốn thêm lượt.</span></span>
       </label>
+      ${NTH.srcBox('rank', 'Serper: mỗi web 2 lượt (PC + Mobile), top 100. Tiện ích: tìm Google thật trên máy đã chọn, top 30, chỉ desktop, không tốn credit.')}
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
         <button id="wstRankOptCancel" class="btn btn-sm btn-outline">Huỷ</button>
         <button id="wstRankOptGo" class="btn btn-sm" style="background:#e67e22;color:#fff;border:none">Bắt đầu check</button>
       </div>
     </div>`;
   document.body.appendChild(m);
+  NTH.fillSrc('rank');
   const close = () => m.remove();
   m.addEventListener('click', (e) => { if (e.target === m) close(); });
   document.getElementById('wstRankOptCancel').onclick = close;
   document.getElementById('wstRankOptGo').onclick = () => {
     const chain = document.getElementById('wstRankChainChk').checked;
+    const src = NTH.readSrc('rank');
+    if (src.mode === 'serper' && !wtApiKey) { toast("Vui lòng thiết lập ValueSERP API Key trước!", "#e74c3c"); openWstApiSettings(); return; }
+    if (src.mode === 'ext' && !src.wid) { toast("Chưa có máy nào chạy tiện ích — bấm 🤖 Tiện ích để kết nối", "#e74c3c"); return; }
     try { localStorage.setItem('wt_rank_chain', chain ? '1' : '0'); } catch (e) {}
     close();
-    wstRunBulkCheckRank({ chain });
+    wstRunBulkCheckRank({ chain, src });
   };
   document.getElementById('wstRankOptGo').focus();
 }
 
 async function wstRunBulkCheckRank(opt) {
   const useChain = !!(opt && opt.chain);
+  const src = (opt && opt.src) || { mode: 'serper' };
+  const ext = src.mode === 'ext';
+  const OUT = ext ? 'Out 30' : 'Out 100';
   if(!_wstSelected || !_wstSelected.size) { toast("Vui lòng tick chọn website cần check rank!", "#e67e22"); return; }
     
   const selectedWsIds = Array.from(_wstSelected);
   const allTrackedWs = selectedWsIds.map(id => websites.find(w => w.id === id)).filter(Boolean);
   
-  if(!wtApiKey) { toast("Vui lòng thiết lập ValueSERP API Key trước!", "#e74c3c"); openWstApiSettings(); return; }
+  if(!ext && !wtApiKey) { toast("Vui lòng thiết lập ValueSERP API Key trước!", "#e74c3c"); openWstApiSettings(); return; }
 
   // Auto-init siteTracking entry for any newly tracked website
   allTrackedWs.forEach(w => {
@@ -3952,7 +4008,7 @@ async function wstRunBulkCheckRank(opt) {
   overlay.id = 'wstBulkOverlay';
   overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;backdrop-filter:blur(4px);padding:20px;box-sizing:border-box';
   overlay.innerHTML = `
-    <div style="font-size:24px;margin-bottom:12px;font-weight:700">🔄 Đang kiểm tra Rank phân luồng PC & Mobile${useChain ? ' · cả chuỗi 301' : ''}...</div>
+    <div style="font-size:24px;margin-bottom:12px;font-weight:700">🔄 Đang kiểm tra Rank ${ext ? 'bằng tiện ích (' + escHtmlAttr(src.label) + ') · top 30 desktop' : 'phân luồng PC & Mobile'}${useChain ? ' · cả chuỗi 301' : ''}...</div>
     <div id="wstBulkProgress" style="font-size:16px;margin-bottom:16px;font-weight:600;color:#f39c12">Đang khởi động hệ thống...</div>
     
     <div style="width:100%;max-width:900px;max-height:60vh;overflow-y:auto;background:#2c3e50;border-radius:8px;padding:0;margin-bottom:20px;box-shadow:0 10px 25px rgba(0,0,0,0.5);border:1px solid #34495e">
@@ -3993,7 +4049,8 @@ async function wstRunBulkCheckRank(opt) {
       if(latest301) targetUrl = latest301.url || latest301.sourceUrl || targetUrl;
     }
     
-    document.getElementById('wstBulkProgress').innerText = `👉 Đang check: ${targetUrl} (${i+1}/${targets.length})`;
+    const progHead = `👉 Đang check: ${targetUrl} (${i+1}/${targets.length})`;
+    document.getElementById('wstBulkProgress').innerText = progHead;
     
     // Thêm dòng mới vào UI bảng
     const tbodyBulk = document.getElementById('wstBulkTableBody');
@@ -4025,7 +4082,7 @@ async function wstRunBulkCheckRank(opt) {
     const rankTd = document.getElementById('rank_td_' + w.id);
     if(rankTd) rankTd.innerHTML = '<span style="font-size:11px">⏳ Đang lấy...</span>';
     
-    const res = await wstFetchRank(w.id, { chain: useChain });
+    const res = await wstFetchRank(w.id, { chain: useChain, src, onProg: (t) => { const pg = document.getElementById('wstBulkProgress'); if (pg) pg.innerText = progHead + ' · ' + t; }, isCancel: () => window.wstCancelBulkCheck });
     let rankText = "N/A";
     
     // Update bảng sau khi fetch xong
@@ -4040,8 +4097,12 @@ async function wstRunBulkCheckRank(opt) {
     if(res.error) {
        if(tdPc) tdPc.innerText = "Lỗi";
        if(tdMb) tdMb.innerText = "Lỗi";
-       if(tdFn) tdFn.innerHTML = `<span style="color:#e74c3c">Lỗi API</span>`;
+       if(tdFn) tdFn.innerHTML = ext ? `<span style="color:#e74c3c">${escHtmlAttr(res.error)}</span>` : `<span style="color:#e74c3c">Lỗi API</span>`;
        if(tdSt) tdSt.innerText = "❌";
+       if (ext) {
+         if (!res.cancelled) toast("🛑 Dừng: " + res.error, "#e74c3c", 6000);
+         break;
+       }
        
        // Cập nhật state thành lỗi để renderWsTrack giữ lại nội dung lỗi
        const tbDay = todayVN();
@@ -4065,21 +4126,21 @@ async function wstRunBulkCheckRank(opt) {
        }
     } else {
        successCount++;
-       if(tdPc) tdPc.innerText = res.rankD || "Out 100";
-       if(tdMb) tdMb.innerText = res.rankM || "Out 100";
-       if(tdFn) tdFn.innerHTML = res.rank || "Out 100";
+       if(tdPc) tdPc.innerText = res.rankD || OUT;
+       if(tdMb) tdMb.innerText = ext ? '—' : (res.rankM || OUT);
+       if(tdFn) tdFn.innerHTML = res.rank || OUT;
        if(tdSt) tdSt.innerText = "✅";
        
        rankText = res.rank || "N/A";
        rankText = rankText.replace(/<[^>]*>?/gm, ''); // Xóa thẻ HTML (PC/MB)
-       if(rankText.includes("Out 100")) rankText = "N/A";
+       if(/Out \d+/.test(rankText)) rankText = "N/A";
        if (res.chain) {
          const hits = res.chainHits || [];
-         if (tdFn) tdFn.innerHTML = (res.rank || 'Out 100') + `<div style="font-size:11px;font-weight:400;text-align:left;margin-top:6px;line-height:1.5">` +
+         if (tdFn) tdFn.innerHTML = (res.rank || OUT) + `<div style="font-size:11px;font-weight:400;text-align:left;margin-top:6px;line-height:1.5">` +
            (res.chainDomains || []).map(d => {
              const h = hits.find(x => x.d === d);
              return h ? `<div style="color:#2ecc71">✔ ${escHtmlAttr(d)}: PC ${h.pc || '—'} · MB ${h.mb || '—'}${d === res.rankVia ? ' ★' : ''}</div>`
-                      : `<div style="color:#7f8c8d">· ${escHtmlAttr(d)}: ngoài top 100</div>`;
+                      : `<div style="color:#7f8c8d">· ${escHtmlAttr(d)}: ngoài top ${ext ? 30 : 100}</div>`;
            }).join('') + `</div>`;
          if (rankText !== 'N/A' && res.rankVia) rankText += ' (' + res.rankVia + ')';
          if (hits.length > 1) rankText += ' [' + hits.map(x => x.d + ' PC ' + (x.pc || '-') + '/MB ' + (x.mb || '-')).join('; ') + ']';
@@ -4362,7 +4423,7 @@ function wstRenderBulkBar(){
     </div>
     <select id="wsttBulkSel" onchange="wsttSet(Array.from(_wstSelected), this.value)" style="height:26px;font-size:11px;background:var(--t-muted);color:var(--t-fg);border:1px solid var(--t-border);border-radius:4px;outline:none;cursor:pointer;padding:0 6px;max-width:190px">${wsttOpts('', '📌 Gán trạng thái cho ' + _wstSelected.size + ' web…', '<option value="__none">— Bỏ trạng thái</option>')}</select>
     <button onclick="wstTriggerAddGscBulk()" class="btn btn-sm btn-outline" style="font-size:11px;color:#f2a154;border-color:#e5893c">Thêm GSC</button>
-    <button onclick="wstCheckSelectedSites()" class="btn btn-sm" style="font-size:11px;background:var(--t-success);color:#fff;border:none">🔎 Check index (Serper)</button>
+    <button onclick="wstCheckSelectedSites()" class="btn btn-sm" style="font-size:11px;background:var(--t-success);color:#fff;border:none">🔎 Check index</button>
     <button onclick="_wstSelected.clear();renderWsTrack()" style="background:none;border:none;cursor:pointer;color:var(--text-muted);font-size:18px;margin-left:auto">×</button>`;
 }
 
@@ -4823,7 +4884,7 @@ function renderWsTrack(){
       else if (_wstSortCol === 'rank') {
         const parseRank = (rankStr) => {
           if (!rankStr) return 999;
-          if (rankStr.includes('Out 100') || rankStr.includes('Lỗi') || rankStr.includes('API')) return 999;
+          if (/Out \d+/.test(rankStr) || rankStr.includes('Lỗi') || rankStr.includes('API')) return 999;
           const rawNum = parseInt(rankStr.replace(/<[^>]*>?/gm, ''));
           return isNaN(rawNum) ? 999 : rawNum;
         };

@@ -104,7 +104,7 @@ function safeJson(txt) {
 function setCORS(res) {
   res.setHeader("Access-Control-Allow-Origin",  "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-NT-Space, X-NT-Token");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-NT-Space, X-NT-Token, X-NT-Agent");
 }
 
 // ── Basic Auth cho khu vuc admin (tra ve true neu da xac thuc) ───────────────
@@ -174,6 +174,8 @@ const server = http.createServer(async (req, res) => {
     }
     return;
   }
+
+  if (url.startsWith("/api/agent/w/")) return require("./lib/agent").handleWorker(req, res, url, readBody);
 
   if (url.startsWith("/api/") && !NT_OPEN.has(url) && !url.startsWith("/api/git-pull-deploy")) {
     const tq = new URL(req.url, "http://x").searchParams.get("t") || "";
@@ -390,6 +392,7 @@ const server = http.createServer(async (req, res) => {
 
   if (url.startsWith("/api/domain-hunt/")) return require("./lib/domain_hunt").handle(req, res, url, ntSpace(req), readBody);
   if (url.startsWith("/api/budget/")) return require("./lib/budget").handle(req, res, url, readBody);
+  if (url.startsWith("/api/agent/")) return require("./lib/agent").handle(req, res, url, req.ntAuth, readBody);
   if (url.startsWith("/api/report/")) return require("./lib/report").handle(req, res, url, readBody);
   if (url === "/api/track-hosts" || url === "/api/gamc/track-hosts") {
     let k = "";

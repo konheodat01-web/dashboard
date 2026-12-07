@@ -967,6 +967,7 @@
 
         <span id="wstToolsSeo" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
         <button onclick="openWstApiSettings()" class="btn btn-outline btn-sm">🔑 API Rank</button>
+        <button onclick="NTH.panel()" class="btn btn-outline btn-sm" title="Máy chạy tiện ích nthieu Agent: kết nối, trạng thái, tạm dừng, giãn cách">🤖 Tiện ích</button>
         <button onclick="wstBulkCheckRank()" class="btn btn-sm" style="background:#e67e22;color:#fff;border:none">Check Rank</button>
         <select id="wst_gsc_period" onchange="wstChangeGscPeriod(this.value)" style="height:32px;font-size:12px;background:var(--t-muted);color:var(--t-fg);border:1px solid var(--t-border);border-radius:6px;padding:0 8px;outline:none;cursor:pointer">
           <option value="24h" selected>📅 GSC: 24 giờ qua</option>
@@ -1878,7 +1879,8 @@
     });
   </script>
   <script src="firebase.js?v=20261122_sec1"></script>
-  <script src="script_v5.js?v=20261205_rk2"></script>
+  <script src="agent_ui.js?v=20261207_ag1"></script>
+  <script src="script_v5.js?v=20261207_ag1"></script>
   <script src="budget_ui.js?v=20261201_bud17"></script>
   <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
