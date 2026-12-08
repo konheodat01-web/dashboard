@@ -1343,7 +1343,7 @@
   }
 
   const PK = { q: '', free: true, sort: '', xf: {} };
-  const PK_COLS = [['kind', 'URL'], ['price', 'Giá'], ['n', 'Số trang'], ['grp', 'Nhóm'], ['stt', 'Trạng thái'], ['buy', 'Ngày mua']];
+  const PK_COLS = [['kind', 'URL'], ['dk', 'Loại domain'], ['price', 'Giá'], ['n', 'Số trang'], ['grp', 'Nhóm'], ['stt', 'Trạng thái'], ['buy', 'Ngày mua']];
   window.dhPick = async function (onPick, opt) {
     const old = document.getElementById('dhPickOv');
     if (old) old.remove();
@@ -1419,7 +1419,7 @@
     };
     const buyAt = r => r.it.buy || r.it.take || 0;
     const busy = r => !!sysKey(r.it, r.s) || !!flag(r);
-    const val = (k, r) => k === 'kind' ? (r.s ? 'Subdomain' : 'Domain gốc') : k === 'price' ? (priceTxt(r.it) || '(Trống)') : k === 'n' ? (r.s ? (r.x.n ? r.x.n + ' trang' : '(Trống)') : 'domain gốc') : k === 'grp' ? (r.it.grp || '(Chưa có nhóm)') : k === 'stt' ? (stLabel(r) || '(Trống)') : (dm(buyAt(r)) || '(Trống)');
+    const val = (k, r) => k === 'kind' ? (r.s ? 'Subdomain' : 'Domain gốc') : k === 'dk' ? kindName(r.it) : k === 'price' ? (priceTxt(r.it) || '(Trống)') : k === 'n' ? (r.s ? (r.x.n ? r.x.n + ' trang' : '(Trống)') : 'domain gốc') : k === 'grp' ? (r.it.grp || '(Chưa có nhóm)') : k === 'stt' ? (stLabel(r) || '(Trống)') : (dm(buyAt(r)) || '(Trống)');
     const ord = (k, a, b) => k === 'price' || k === 'n' ? (parseFloat(a) || 0) - (parseFloat(b) || 0) : k === 'buy' ? (a.split('/').reverse().join('') > b.split('/').reverse().join('') ? 1 : -1) : a.localeCompare(b, 'vi');
     const allRows = () => items.flatMap(it => [{ h: it.d, it, s: '', x: null }, ...(it.subs || []).map(x => ({ h: x.s + '.' + it.d, it, s: x.s, x }))]);
     const pass = (r, skip) => Object.entries(PK.xf).every(([k, set]) => k === skip || !set || set.has(val(k, r)));
@@ -1443,11 +1443,12 @@
       ov.querySelectorAll('[data-pkc]').forEach(b => b.classList.toggle('on', !!PK.xf[b.dataset.pkc] || (b.dataset.pkc === 'buy' && !!PK.sort)));
       $('#dhPickBody').innerHTML = out.slice(0, cap).map(r => `<tr data-h="${esc(r.h)}" tabindex="0" title="${multi ? 'Chọn / bỏ chọn' : 'Chọn'} ${esc(r.h)}" style="border-top:1px solid var(--t-border)${busy(r) ? ';opacity:.6' : ''}${chosen.includes(r.h) ? ';background:color-mix(in srgb,#238636 24%,transparent)' : ''}">
         <td style="padding:6px 8px;white-space:nowrap;${r.s ? 'padding-left:24px' : 'font-weight:600'}">${r.s ? `<span style="color:var(--t-accent)">${esc(r.s)}</span><span style="color:var(--t-fg-muted)">.${esc(r.it.d)}</span>` : esc(r.h)}${chosen.includes(r.h) ? `<span style="margin-left:8px;padding:1px 7px;border-radius:10px;background:#238636;color:#fff;font-size:11px;font-weight:600">✓ ${chosen.indexOf(r.h) + 1} → ${esc(labs[chosen.indexOf(r.h)] || '')}</span>` : ''}</td>
+        <td style="padding:6px 8px">${kindTag(r.it)}</td>
         <td style="padding:6px 8px;white-space:nowrap">${esc(priceTxt(r.it))}</td>
         <td style="padding:6px 8px;white-space:nowrap;color:var(--t-fg-muted);font-size:12px">${r.s ? (r.x.n ? r.x.n + ' trang' : '—') : 'domain gốc'}</td>
         <td style="padding:6px 8px">${tag('grp', r.it.grp || '')}</td>
         <td style="padding:6px 8px">${sttHtml(r)}${f301Note(r.it, r.s)}</td>
-        <td style="padding:6px 8px;white-space:nowrap;color:var(--t-fg-muted);font-size:11px" title="Nhận lúc ${esc(when(r.it.take))}">${esc(dm(buyAt(r)) || '—')}</td></tr>`).join('') || `<tr><td colspan="6" style="padding:24px;text-align:center;color:var(--t-fg-muted)">${items.length ? 'Không có URL nào khớp' : 'Kho của tôi chưa có domain'}</td></tr>`;
+        <td style="padding:6px 8px;white-space:nowrap;color:var(--t-fg-muted);font-size:11px" title="Nhận lúc ${esc(when(r.it.take))}">${esc(dm(buyAt(r)) || '—')}</td></tr>`).join('') || `<tr><td colspan="7" style="padding:24px;text-align:center;color:var(--t-fg-muted)">${items.length ? 'Không có URL nào khớp' : 'Kho của tôi chưa có domain'}</td></tr>`;
       paintMulti();
     }
     function popOpen(k, b) {
