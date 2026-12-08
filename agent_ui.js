@@ -165,7 +165,7 @@
     const c = w.cn;
     if (!on) body = '<span style="color:#7f8c8d">⏹ đang tắt — máy không nhận việc của SEO Writer / SEO Audit</span>';
     else if (!w.online) body = '<span style="color:#7f8c8d">📴 máy offline</span>';
-    else if (!c) body = '<span style="color:#f39c12">⚪ tab Chạy nền chưa mở / đã bị đóng</span> <button data-x="cnwin" class="btn btn-sm btn-outline" style="' + btnS + '">🪟 Mở tab Chạy nền</button>';
+    else if (!c) body = '<span style="color:#f39c12">⚪ Chạy nền chưa chạy trên máy này</span> <button data-x="cnwin" class="btn btn-sm btn-outline" style="' + btnS + '">▶ Khởi động Chạy nền</button>';
     else {
       const col = c.state.cls === 'err' ? '#e74c3c' : c.state.cls === 'busy' ? '#f39c12' : '#2ecc71';
       body = '<span style="color:' + col + '">● ' + esc(c.state.text) + '</span>' + (c.paused ? ' <span style="color:#f39c12">⏸ tạm dừng nhận việc</span>' : '')
@@ -280,7 +280,7 @@
     m.innerHTML = '<div style="background:var(--t-subtle,#161b22);color:var(--t-fg,#c9d1d9);border:1px solid var(--t-border,#30363d);border-radius:10px;width:100%;max-width:1100px;max-height:90vh;overflow:auto;box-shadow:0 10px 30px rgba(0,0,0,.5)">'
       + '<div style="padding:14px 18px;border-bottom:1px solid var(--t-border,#30363d);display:flex;align-items:center;gap:10px"><b style="font-size:15px">🤖 Tiện ích nthieu Agent</b><span style="font-size:12px;color:var(--t-fg-muted,#8b949e)">máy làm việc trên trình duyệt: check index site:, check rank (top 30, desktop), lấy CSV Namecheap Beast Mode về Kho domain, Chạy nền cho SEO Writer</span><button data-x="close" class="btn btn-sm btn-outline" style="margin-left:auto">Đóng</button></div>'
       + '<div style="padding:14px 18px"><div data-k="me" style="margin-bottom:12px"></div><div data-k="list"></div>'
-      + '<div style="font-size:11px;color:var(--t-fg-muted,#8b949e);margin-top:10px;line-height:1.6">Mỗi máy làm lần lượt từng việc. Gặp CAPTCHA, tiện ích bật cửa sổ làm việc lên và chờ bạn giải (tối đa 10 phút) rồi tự chạy tiếp. Giãn cách = thời gian chờ ngẫu nhiên giữa 2 lần tải trang Google. 🧩 Chạy nền = nhận việc của SEO Writer (tra cứu GG AI Mode, viết Gemini app, vẽ ảnh) và đo PageSpeed của SEO Audit trên máy đó: tab ghim "nthieu Agent · Chạy nền" ở cửa sổ Chrome đang dùng, tab việc mở trong nhóm tab xanh "nthieu Chạy nền"; mở sẵn khi bật, đóng tab ghim thì tạm tắt tới lần mở trình duyệt sau.</div>'
+      + '<div style="font-size:11px;color:var(--t-fg-muted,#8b949e);margin-top:10px;line-height:1.6">Mỗi máy làm lần lượt từng việc. Gặp CAPTCHA, tiện ích bật cửa sổ làm việc lên và chờ bạn giải (tối đa 10 phút) rồi tự chạy tiếp. Giãn cách = thời gian chờ ngẫu nhiên giữa 2 lần tải trang Google. 🧩 Chạy nền = nhận việc của SEO Writer (tra cứu GG AI Mode, viết Gemini app, vẽ ảnh) và đo PageSpeed của SEO Audit trên máy đó: chạy ẩn trong tiện ích (xem trạng thái + nhật ký ở biểu tượng nthieu Agent → tab 🎨 Chạy nền), tab việc mở trong nhóm tab xanh "nthieu Chạy nền" của cửa sổ Chrome đang dùng và tự dọn khi xong.</div>'
       + '<div data-k="tasks" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--t-border,#30363d)"><b>📋 Việc Chạy nền của SEO Writer</b><div style="font-size:12px;color:var(--t-fg-muted,#8b949e)">Đang tải…</div></div></div></div>';
     document.body.appendChild(m);
     const q = (k) => m.querySelector('[data-k="' + k + '"]');
