@@ -2763,7 +2763,29 @@ async function wstGscHomeImps(propertyUrl, homeUrl, startDate, endDate, token){
     return (data.rows || []).filter(r => _wstPageKey(r.keys && r.keys[0]) === _wstPageKey(homeUrl)).reduce((n, r) => n + (r.impressions || 0), 0);
   } catch(e){ return null; }
 }
-function wstIdxLockedToday(entry){ return !!(entry && entry.date === todayVN() && entry.idxBy); }
+function wstIdxOld(e){ return !!(e && (e.idxBy === 'serper' || e.idxBy === 'ext')); }
+function wstIdxGsc(e){ return !e || wstIdxOld(e) ? '' : (e.indexed || ''); }
+function wstIdxSerper(e){ return !e ? '' : (e.idxSerper || (e.idxBy === 'serper' ? e.indexed || '' : '')); }
+function wstIdxExt(e){ return !e ? '' : (e.idxExt || (e.idxBy === 'ext' ? e.indexed || '' : '')); }
+function wstIdxNorm(e){
+  if (!wstIdxOld(e)) return e;
+  if (e.idxBy === 'serper') { if (!e.idxSerper) e.idxSerper = e.indexed; }
+  else if (!e.idxExt) e.idxExt = e.indexed;
+  e.indexed = '';
+  delete e.idxBy;
+  return e;
+}
+function wstIdxLast(site, fn){
+  const e = ((site && site.entries) || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).find(x => fn(x));
+  return e ? { v: fn(e), date: e.date } : { v: '', date: '' };
+}
+function wstIdxIcon(v, date, hint){
+  const no = v && v.startsWith('Chưa index');
+  const base = v === 'Đã index' ? '✅' : no ? '❌' : (v === 'Một phần' || v === 'Cần kiểm tra') ? '⚠️' : '—';
+  return (v && date !== todayVN())
+    ? `<span style="opacity:0.65;filter:grayscale(50%);display:inline-flex;align-items:center;gap:2px" title="Dữ liệu cũ ngày ${date}.${hint ? ' ' + hint : ''}">${base}<span style="font-size:10px;line-height:1">🕒</span></span>`
+    : base;
+}
 
 
 var _wstScanAbort = false;
@@ -2983,13 +3005,13 @@ async function wstDomainIndexSerper(wsId, opt){
     const tbDay = todayVN();
     if (!site.entries) site.entries = [];
     const last = site.entries.slice().sort((a,b)=>b.date.localeCompare(a.date))[0];
-    const by = ext ? 'ext' : 'serper';
-    if (last && last.date === tbDay) { last.indexed = finalStatus; last.idxBy = by; }
+    const fld = ext ? 'idxExt' : 'idxSerper';
+    if (last && last.date === tbDay) { wstIdxNorm(last); last[fld] = finalStatus; }
     else site.entries.push({
       id: 'wste'+Date.now(), date: tbDay,
       rank: (last && last.rank !== undefined) ? last.rank : 'Out 100',
       backlinks: (last && last.backlinks !== undefined) ? last.backlinks : null,
-      indexed: finalStatus, idxBy: by, moBot: site.moBot || 'Mở', note: ''
+      indexed: '', [fld]: finalStatus, moBot: site.moBot || 'Mở', note: ''
     });
     site.lastUpdatedAt = tbDay;
     wstAddChangelog(wsId, 'manual_entry', `Kiểm tra Index ${domain} bằng ${ext ? 'tiện ích (máy ' + opt.src.label + ')' : 'Serper'}: ${indexed ? 'Đã Index ✅ (đúng URL)' : 'Chưa Index ❌' + (others ? ` (Google có ${others} trang khác của site nhưng không có đúng URL này)` : '')}`);
@@ -3081,7 +3103,7 @@ function wstApplyColgroup(){
     : [2.5, 9.5, 9.5, 4.5, 7, 11, 5];
   var RIGHT = (_wstMode === 'content')
     ? [8.4, 8.4, 8.4, 8.4, 7, 12]
-    : [5.5, 5.5, 5.5, 5.5, 5.5, 4.5, 7, 12];
+    : [5.5, 5.5, 5.5, 5.5, 5.5, 5.5, 6, 12];
   if (_wstMode === 'budget' && window.BUD) { var cgB = BUD.colgroup(); LEFT = cgB.LEFT; RIGHT = cgB.RIGHT; }
   var cg = tbl.querySelector('colgroup');
   if (!cg) { cg = document.createElement('colgroup'); tbl.insertBefore(cg, tbl.firstChild); }
@@ -3111,10 +3133,10 @@ function wstHeadRight(){
   }
   return '<th onclick="wstHandleSort(\'clicks\')" style="padding:8px 10px;text-align:center;font-size:11px;white-space:nowrap;cursor:pointer;user-select:none" title="Clicks (Giai doan va tang giam so voi giai doan truoc)">Clicks (' + _wstGscPeriod + ') ' + wstGetSortIndicator('clicks') + '</th>'
     + '<th onclick="wstHandleSort(\'imps\')" style="padding:8px 10px;text-align:center;font-size:11px;white-space:nowrap;cursor:pointer;user-select:none" title="Impressions (Giai doan va tang giam so voi giai doan truoc)">Imps (' + _wstGscPeriod + ') ' + wstGetSortIndicator('imps') + '</th>'
-    + '<th onclick="wstHandleSort(\'ctr\')" style="padding:8px 10px;text-align:center;font-size:11px;white-space:nowrap;cursor:pointer;user-select:none" title="CTR (Giai doan va tang giam so voi giai doan truoc)">CTR (' + _wstGscPeriod + ') ' + wstGetSortIndicator('ctr') + '</th>'
-    + '<th onclick="wstHandleSort(\'pos\')" style="padding:8px 10px;text-align:center;font-size:11px;white-space:nowrap;cursor:pointer;user-select:none" title="Vi tri trung binh (Giai doan va tang giam so voi giai doan truoc)">Vị trí (' + _wstGscPeriod + ') ' + wstGetSortIndicator('pos') + '</th>'
+    + '<th onclick="wstHandleSort(\'idxs\')" style="padding:8px 4px;text-align:center;font-size:11px;line-height:1.3;cursor:pointer;user-select:none" title="Kết quả check index bằng Serper. Bấm ô để check lại">🔎 Index<br>tool ' + wstGetSortIndicator('idxs') + '</th>'
+    + '<th onclick="wstHandleSort(\'idxe\')" style="padding:8px 4px;text-align:center;font-size:11px;line-height:1.3;cursor:pointer;user-select:none" title="Kết quả check index bằng tiện ích nthieu Agent. Bấm ô để check lại">🤖 Index<br>thủ công ' + wstGetSortIndicator('idxe') + '</th>'
     + '<th onclick="wstHandleSort(\'rank\')" style="padding:8px 10px;text-align:center;font-size:11px;cursor:pointer;user-select:none">🏆 Rank ' + wstGetSortIndicator('rank') + '</th>'
-    + '<th onclick="wstHandleSort(\'index\')" style="padding:8px 10px;text-align:center;font-size:11px;cursor:pointer;user-select:none">🔍 Index ' + wstGetSortIndicator('index') + '</th>'
+    + '<th onclick="wstHandleSort(\'index\')" style="padding:8px 4px;text-align:center;font-size:11px;line-height:1.3;cursor:pointer;user-select:none" title="Kết quả đồng bộ Google Search Console tự động">🔍 Index<br>GSC ' + wstGetSortIndicator('index') + '</th>'
     + '<th onclick="wstHandleSort(\'updated\')" style="padding:8px 10px;text-align:left;font-size:11px;cursor:pointer;user-select:none">Cập nhật ' + wstGetSortIndicator('updated') + '</th>'
     + '<th style="padding:8px 4px;text-align:center;font-size:11px">Thao tác</th>';
 }
@@ -3879,7 +3901,7 @@ async function wstFetchRank(wsId, opt) {
     let last = entries[0];
     
     if(!(last && last.date === tbDay)) {
-      last = {id:'wste'+Date.now(), date:tbDay, rank: '', indexed: last ? last.indexed : '', moBot:site.moBot||'Mở', note:''};
+      last = {id:'wste'+Date.now(), date:tbDay, rank: '', indexed: wstIdxGsc(last), moBot:site.moBot||'Mở', note:''};
       site.entries.push(last);
     }
     last.rank = finalRankStr || OUT;
@@ -4836,7 +4858,7 @@ function renderWsTrack(){
     list = list.filter(w=>{
       const site=getWstSite(w.id);
       const entries=(site?.entries||[]).slice().sort((a,b)=>b.date.localeCompare(a.date));
-      return entries[0]?.indexed===fIndex;
+      return wstIdxLast(site, wstIdxGsc).v===fIndex;
     });
   }
 
@@ -4891,9 +4913,10 @@ function renderWsTrack(){
         valA = parseRank(entriesA[0]?.rank);
         valB = parseRank(entriesB[0]?.rank);
       } 
-      else if (_wstSortCol === 'index') {
-        valA = entriesA.find(e => e.indexed)?.indexed || '';
-        valB = entriesB.find(e => e.indexed)?.indexed || '';
+      else if (_wstSortCol === 'index' || _wstSortCol === 'idxs' || _wstSortCol === 'idxe') {
+        const fn = _wstSortCol === 'idxs' ? wstIdxSerper : _wstSortCol === 'idxe' ? wstIdxExt : wstIdxGsc;
+        valA = entriesA.find(e => fn(e)) ? fn(entriesA.find(e => fn(e))) : '';
+        valB = entriesB.find(e => fn(e)) ? fn(entriesB.find(e => fn(e))) : '';
       } 
       else if (_wstSortCol === 'updated') {
         valA = a.lastUpdatedAt || '';
@@ -4995,16 +5018,8 @@ function renderWsTrack(){
     const display301Url = latest301 ? (latest301.url||latest301.sourceUrl||'—') : (w.url||'—');
     const isSameAsSource = !latest301;
     const isSelected = _wstSelected.has(w.id);
-    const lastIndexedEntry = entries.find(e => e.indexed);
-    const lastIndexedVal = lastIndexedEntry ? lastIndexedEntry.indexed : '';
-    const lastIndexedDate = lastIndexedEntry ? lastIndexedEntry.date : '';
-    const todayStr = todayVN();
-    const isToday = lastIndexedDate === todayStr;
-    const isChuaIndex = lastIndexedVal && lastIndexedVal.startsWith('Chưa index');
-    const baseIcon = lastIndexedVal === 'Đã index' ? '✅' : isChuaIndex ? '❌' : (lastIndexedVal === 'Một phần' || lastIndexedVal === 'Cần kiểm tra') ? '⚠️' : '—';
-    const indexIcon = (lastIndexedVal && !isToday)
-      ? `<span style="opacity:0.65;filter:grayscale(50%);display:inline-flex;align-items:center;gap:2px" title="Dữ liệu cũ ngày ${lastIndexedDate}. Click để check mới.">${baseIcon}<span style="font-size:10px;line-height:1">🕒</span></span>`
-      : baseIcon;
+    const ixG = wstIdxLast(site, wstIdxGsc), ixS = wstIdxLast(site, wstIdxSerper), ixE = wstIdxLast(site, wstIdxExt);
+    const inGsc = site?.gscConnectionStatus === 'connected';
 
     const isPinned = !!site?.pinned;
     return `<tr style="border-bottom:1px solid #f0f0f0;${isSelected?'background:#fdf2f2;':''}${isPinned?'box-shadow:inset 3px 0 0 var(--t-warn);':''}" onmouseover="if(!${isSelected})this.style.background='#fafafa'" onmouseout="if(!${isSelected})this.style.background=''">
@@ -5086,21 +5101,19 @@ function renderWsTrack(){
         const impsHtml = renderTrend(gscData.imps, gscData.impsPrev, false, (val) => {
           return val >= 1000 ? (val / 1000).toFixed(1) + 'k' : val.toLocaleString();
         });
-        const ctrHtml = renderTrend(gscData.ctr, gscData.ctrPrev, false, (val) => val.toFixed(1) + '%');
-        const posHtml = renderTrend(gscData.pos, gscData.posPrev, true, (val) => val > 0 ? val.toFixed(1) : '—');
         
         return `
           <td style="padding:8px 10px;text-align:center;font-weight:600;color:var(--t-accent);cursor:pointer" onclick="wstOpenGscModal(${w.id})">${clicksHtml}</td>
           <td style="padding:8px 10px;text-align:center;color:#88d49e;cursor:pointer" onclick="wstOpenGscModal(${w.id})">${impsHtml}</td>
-          <td style="padding:8px 10px;text-align:center;color:#f2a154;cursor:pointer" onclick="wstOpenGscModal(${w.id})">${ctrHtml}</td>
-          <td style="padding:8px 10px;text-align:center;color:#c5a3ff;font-weight:600;cursor:pointer" onclick="wstOpenGscModal(${w.id})">${posHtml}</td>
         `;
       })()}
+      <td id="idxs_td_${w.id}" style="padding:8px 4px;text-align:center;font-size:16px;cursor:pointer" onclick="wstCheckIndexStatusSerper(${w.id})" title="${wstIsCMB(w) ? 'CMB — đang cấu hình bot, chưa vận hành: index mặc định ❌, không check' : `Serper: ${ixS.v || 'Chưa kiểm tra'}${ixS.date ? `\nNgày check: ${ixS.date}` : ''}\n(Bấm để check ngay bằng Serper, 1 credit)`}">${wstIsCMB(w) ? '❌' : wstIdxIcon(ixS.v, ixS.date, 'Bấm để check lại bằng Serper.')}</td>
+      <td id="idxe_td_${w.id}" style="padding:8px 4px;text-align:center;font-size:16px;cursor:pointer" onclick="wstCheckIndexStatusExt(${w.id})" title="${wstIsCMB(w) ? 'CMB — đang cấu hình bot, chưa vận hành: index mặc định ❌, không check' : `Tiện ích nthieu Agent: ${ixE.v || 'Chưa kiểm tra'}${ixE.date ? `\nNgày check: ${ixE.date}` : ''}\n(Bấm để check ngay bằng tiện ích trên máy mặc định)`}">${wstIsCMB(w) ? '❌' : wstIdxIcon(ixE.v, ixE.date, 'Bấm để check lại bằng tiện ích.')}</td>
       <td id="rank_td_${w.id}" style="padding:8px 10px;text-align:center;font-size:12px;font-weight:600">
         ${wstIsCMB(w) ? '<span style="font-size:10px;padding:2px 8px;border-radius:10px;background:rgba(130,80,223,.15);color:var(--t-done2);font-weight:700" title="Đang cấu hình bot Google thu thập dữ liệu — chưa vận hành, không check rank">CMB</span>'
           : !last?'<span style="color:var(--text-muted)">N/A</span>':wstFormatRankUI(last.rank) + wstRankChainCellHtml(last, w)}
       </td>
-      <td id="index_td_${w.id}" style="padding:8px 4px;text-align:center;font-size:16px;cursor:pointer" onclick="wstCheckIndexStatus(${w.id})" title="${wstIsCMB(w) ? 'CMB — đang cấu hình bot, chưa vận hành: index mặc định ❌, không check' : `Trạng thái: ${lastIndexedVal || 'Chưa kiểm tra'}${lastIndexedDate ? `\nNgày check: ${lastIndexedDate}` : ''}\n(Click để check index tự động bằng Serper/GSC)`}">${wstIsCMB(w) ? '❌' : indexIcon}</td>
+      <td id="index_td_${w.id}" style="padding:8px 4px;text-align:center;font-size:16px" title="${wstIsCMB(w) ? 'CMB — đang cấu hình bot, chưa vận hành: index mặc định ❌, không check' : !inGsc ? `Web chưa có trong Google Search Console${ixG.v ? `\nKết quả GSC cũ: ${ixG.v} (${ixG.date})` : ''}` : `GSC: ${ixG.v || 'Chưa có kết quả'}${ixG.date ? `\nNgày đồng bộ: ${ixG.date}` : ''}\n(Tự cập nhật khi đồng bộ GSC)`}">${wstIsCMB(w) ? '❌' : !inGsc ? '<span style="color:var(--t-warn)">⚠️</span>' : wstIdxIcon(ixG.v, ixG.date, 'Chờ lần đồng bộ GSC sau.')}</td>
       ${(() => {
         const cache = (typeof _gscCache !== 'undefined' ? _gscCache[w.id] : null) || {};
         const gscDate = cache.syncedAt || '';
@@ -5292,7 +5305,7 @@ function wstOpenDetail(wsId){
           <td style="padding:7px 8px;font-weight:${i===0?'600':'400'}">${e.date}</td>
           <td style="padding:7px 8px;text-align:center">${e.rank||'—'}${rD!==null?` <span style="font-size:10px;color:${rD<0?'#27ae60':'#e74c3c'}">${rD<0?'▲'+Math.abs(rD):'▼'+rD}</span>`:''}</td>
           <td style="padding:7px 8px;text-align:center">${e.backlinks||'—'}${bD!==null?` <span style="font-size:10px;color:${bD>0?'#27ae60':'#e74c3c'}">${bD>0?'+'+bD:bD}</span>`:''}</td>
-          <td style="padding:7px 8px;text-align:center">${indexBadge(e.indexed)}</td>
+          <td style="padding:7px 8px;text-align:center">${indexBadge(wstIdxGsc(e))}</td>
           <td style="padding:7px 8px;color:var(--text-muted);max-width:160px">${e.note||'—'}</td>
           <td style="padding:7px 8px"><button onclick="wstDeleteEntry(${wsId},'${e.id}')" style="background:none;border:none;cursor:pointer;color:var(--text-muted);opacity:.4;font-size:13px" onmouseover="this.style.opacity=1;this.style.color='#e74c3c'" onmouseout="this.style.opacity=.4;this.style.color='var(--text-muted)'">🗑</button></td>
         </tr>`}).join('')}</tbody>
@@ -5349,7 +5362,7 @@ function renderWstContent(wsId){
             <td style="padding:8px 10px;font-weight:${i===0?'600':'400'}">${e.date}</td>
             <td style="padding:8px 10px;text-align:center">${e.rank||'—'} ${rankArrow}</td>
             <td style="padding:8px 10px;text-align:center">${e.backlinks||'—'} ${blArrow}</td>
-            <td style="padding:8px 10px;text-align:center">${indexBadge(e.indexed)}</td>
+            <td style="padding:8px 10px;text-align:center">${indexBadge(wstIdxGsc(e))}</td>
             <td style="padding:8px 10px;color:var(--text-muted);max-width:200px">${e.note||'—'}</td>
             <td style="padding:8px 10px;text-align:right">
               <button onclick="wstDeleteEntry(${wsId},'${e.id}')" style="background:none;border:none;cursor:pointer;color:var(--text-muted);font-size:13px;opacity:.4" onmouseover="this.style.opacity=1;this.style.color='#e74c3c'" onmouseout="this.style.opacity=.4;this.style.color='var(--text-muted)'">🗑</button>
@@ -5551,15 +5564,7 @@ function openWstAddModal(){
         <input type="text" id="wst_backlinks" style="width:100%;padding:6px;border-radius:6px;background:#2d3748;color:#fff;border:1px solid #4a5568" placeholder="VD: 1520">
       </div>
 
-      <div class="form-group">
-        <label style="font-size:12px;font-weight:600;margin-bottom:4px;display:block;color:#a0aec0">🔍 Trạng thái Index Google</label>
-        <select id="wst_indexed" style="width:100%;padding:6px;border-radius:6px;background:#2d3748;color:#fff;border:1px solid #4a5568">
-          <option value="">-- Chưa kiểm tra --</option>
-          <option value="Đã index">✅ Đã index</option>
-          <option value="Cần kiểm tra">⚠️ Cần kiểm tra</option>
-          <option value="Chưa index">❌ Chưa index</option>
-        </select>
-      </div>
+      
 
       <div class="form-group">
         <label style="font-size:12px;font-weight:600;margin-bottom:4px;display:block;color:#a0aec0">📝 Ghi chú</label>
@@ -5584,7 +5589,6 @@ function openWstAddModal(){
     const dateGroup = document.getElementById('wst_date_group');
     const rankInput = document.getElementById('wst_rank');
     const backlinksInput = document.getElementById('wst_backlinks');
-    const indexedSelect = document.getElementById('wst_indexed');
     const noteTextarea = document.getElementById('wst_note');
 
     if(entryId === 'new') {
@@ -5593,7 +5597,6 @@ function openWstAddModal(){
       dateGroup.style.opacity = '1';
       rankInput.value = '';
       backlinksInput.value = '';
-      indexedSelect.value = '';
       noteTextarea.value = '';
     } else {
       const entry = site.entries.find(e => e.id === entryId);
@@ -5603,7 +5606,6 @@ function openWstAddModal(){
         dateGroup.style.opacity = '0.7';
         rankInput.value = entry.rank || '';
         backlinksInput.value = entry.backlinks || '';
-        indexedSelect.value = entry.indexed || '';
         noteTextarea.value = entry.note || '';
       }
     }
@@ -5624,7 +5626,6 @@ function wstSaveEntry(){
   const rankValRaw = document.getElementById('wst_rank').value.trim();
   const rankVal = rankValRaw === 'Out 100' ? 'Out 100' : (parseInt(rankValRaw) || rankValRaw || null);
   const backlinksVal = document.getElementById('wst_backlinks').value.trim() || null;
-  const indexedVal = document.getElementById('wst_indexed').value || '';
   const noteVal = document.getElementById('wst_note').value.trim();
 
   if(selectedValue === 'new') {
@@ -5636,7 +5637,6 @@ function wstSaveEntry(){
       }
       duplicate.rank = rankVal;
       duplicate.backlinks = backlinksVal;
-      duplicate.indexed = indexedVal;
       duplicate.note = noteVal;
     } else {
       site.entries.push({
@@ -5644,7 +5644,7 @@ function wstSaveEntry(){
         date: dateVal,
         rank: rankVal,
         backlinks: backlinksVal,
-        indexed: indexedVal,
+        indexed: '',
         note: noteVal
       });
     }
@@ -5654,7 +5654,6 @@ function wstSaveEntry(){
     if(entry) {
       entry.rank = rankVal;
       entry.backlinks = backlinksVal;
-      entry.indexed = indexedVal;
       entry.note = noteVal;
     }
   }
@@ -12532,13 +12531,14 @@ async function wstSyncGscRealtime(token, force = false) {
 
             // 2. Process indexed status
             const lastEntry = siteObj.entries.slice().sort((a,b)=>b.date.localeCompare(a.date))[0];
-            const oldIndexed = lastEntry ? lastEntry.indexed : '';
+            const oldIndexed = wstIdxGsc(lastEntry);
 
             const indexedStatus = updates[siteId].indexedStatus || oldIndexed;
 
-            if (indexedStatus && !wstIdxLockedToday(lastEntry)) {
+            if (indexedStatus) {
               const todayStr = todayVN();
               if (lastEntry && lastEntry.date === todayStr) {
+                wstIdxNorm(lastEntry);
                 lastEntry.indexed = indexedStatus;
               } else {
                 siteObj.entries.push({
@@ -13140,10 +13140,11 @@ async function wstSyncGscNow() {
 
       // Write indexed status
       const lastIdxEntry = siteObj.entries.slice().sort((a,b)=>b.date.localeCompare(a.date))[0];
-      if (indexedStatus && !wstIdxLockedToday(lastIdxEntry)) {
+      if (indexedStatus) {
         const todayStr = todayVN();
         const lastEntry = lastIdxEntry;
         if (lastEntry && lastEntry.date === todayStr) {
+          wstIdxNorm(lastEntry);
           lastEntry.indexed = indexedStatus;
         } else {
           siteObj.entries.push({
@@ -13422,8 +13423,8 @@ function wstOpenDashboardUI(wsId) {
         <div class="sv-group">
           ${(() => {
             // Index trang chủ = lần kiểm tra mới nhất (trước đây ghi cứng ✅)
-            const le = (site.entries || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)))[0];
-            const ix = le && le.indexed;
+            const le = wstIdxLast(site, wstIdxGsc);
+            const ix = le.v;
             const ic = !ix ? '—' : ix === 'Đã index' ? '✅' : '❌';
             return `<div class="sv-item"><span class="sv-num cg" title="${ix ? ix + ' (' + le.date + ')' : 'Chưa kiểm tra'}">${ic}</span><span class="sv-source">Google</span></div>
           <div class="sv-item"><span class="sv-num cbing" title="Chưa có nguồn dữ liệu index Bing">—</span><span class="sv-source">Bing</span></div>`;
@@ -13468,7 +13469,8 @@ function wstOpenDashboardUI(wsId) {
                 const valCurr = parseInt(e.rank);
                 const valPrev = prev ? parseInt(prev.rank) : NaN;
                 const rD = (!isNaN(valCurr) && !isNaN(valPrev)) ? valCurr - valPrev : null;
-                const indexIcon = e.indexed === 'Đã index' ? 'iy' : e.indexed === 'Chưa index' ? 'in' : 'ip';
+                const eix = wstIdxGsc(e);
+                const indexIcon = eix === 'Đã index' ? 'iy' : eix === 'Chưa index' ? 'in' : 'ip';
                 return `
                   <tr>
                     <td><strong>${e.date}</strong></td>
@@ -13480,7 +13482,7 @@ function wstOpenDashboardUI(wsId) {
                       </div>
                     </td>
                     <td class="c cp" style="font-weight:700">${e.backlinks || '—'}</td>
-                    <td class="c"><span class="ib ${indexIcon}">${e.indexed || 'Chưa index'}</span></td>
+                    <td class="c"><span class="ib ${indexIcon}">${eix || 'Chưa index'}</span></td>
                     <td style="color:var(--t-fg-muted); font-size:11px">${e.note || '—'}</td>
                   </tr>`;
               }).join('') || '<tr><td colspan="6" style="text-align:center; padding:32px; color:var(--t-fg-muted)">Chưa ghi nhận lịch sử check rank. Bấm nút (+) ở bảng Web Tracking ngoài để thêm dữ liệu.</td></tr>'}
@@ -13658,7 +13660,8 @@ function wstRenderOverview(wsId) {
     else if (d < 0) rankTrend = `<span style="color:var(--t-danger)">▼ ${rankNum(last.rank) === 999 ? 'rớt top' : -d}</span>`;
     else rankTrend = '<span style="color:var(--t-fg-muted)">= giữ hạng</span>';
   }
-  const idxTxt = last && last.indexed ? last.indexed : 'Chưa kiểm tra';
+  const lgi = wstIdxLast(site, wstIdxGsc);
+  const idxTxt = lgi.v || 'Chưa kiểm tra';
   const idxOk = idxTxt === 'Đã index';
 
   // GSC 28 ngày
@@ -13677,7 +13680,7 @@ function wstRenderOverview(wsId) {
   const alerts = [];
   const go = (tab, label) => `<a href="#" onclick="wstSwitchTab(null,'${tab}');return false" style="color:var(--t-accent);margin-left:6px">${label} →</a>`;
   if (last && prev && rankNum(last.rank) > rankNum(prev.rank)) alerts.push(['var(--t-danger)', `Rank từ khóa chính tụt: ${esc(strip(prev.rank))} → ${esc(rankTxt)}`, go('rank', 'Xem rank')]);
-  if (last && last.indexed && !idxOk) alerts.push(['var(--t-danger)', `Trang chủ: ${esc(idxTxt)} (check ${esc(last.date)})`, '']);
+  if (lgi.v && !idxOk) alerts.push(['var(--t-danger)', `Trang chủ (GSC): ${esc(idxTxt)} (đồng bộ ${esc(lgi.date)})`, '']);
   if (site.gscConnectionStatus === 'disconnected') alerts.push(['var(--t-danger)', 'Mất kết nối Google Search Console', '']);
   const syncAge = daysAgo(cache.syncedAt);
   if (syncAge !== null && syncAge > 3) alerts.push(['var(--t-warn)', `Số liệu GSC cũ ${syncAge} ngày (đồng bộ lần cuối ${esc(String(cache.syncedAt).slice(0, 10))})`, '']);
@@ -13708,7 +13711,7 @@ function wstRenderOverview(wsId) {
 
       <div style="display:flex;gap:10px;flex-wrap:wrap">
         ${card('🏆 Rank từ khóa chính', esc(rankTxt), (rankTrend || '') + (last ? ` <span style="margin-left:4px">· ${esc(site.mainKeyword || w.brand)} · ${esc(String(last.date).slice(0, 10))}</span>` : ''), '#e3b341')}
-        ${card('🔍 Index trang chủ', idxOk ? '✅ Đã index' : (last && last.indexed ? '❌ Chưa' : '—'), last && last.indexed && !idxOk ? esc(idxTxt) : '', idxOk ? 'var(--t-success)' : 'var(--t-danger)')}
+        ${card('🔍 Index trang chủ (GSC)', idxOk ? '✅ Đã index' : (lgi.v ? '❌ Chưa' : '—'), lgi.v && !idxOk ? esc(idxTxt) : '', idxOk ? 'var(--t-success)' : 'var(--t-danger)')}
         ${card('👆 Clicks GSC 28 ngày', (g.clicks || 0).toLocaleString(), pct(g.clicks || 0, g.clicksPrev || 0) + ' <span>so với 28 ngày trước</span>', 'var(--t-accent)')}
         ${card('👁 Hiển thị GSC 28 ngày', (g.imps || 0).toLocaleString(), pct(g.imps || 0, g.impsPrev || 0) + (g.pos ? ` · vị trí TB ${g.pos.toFixed(1)}` : ''), 'var(--t-success)')}
         ${card('📄 Tỷ lệ index bài', idxRate === null ? '—' : idxRate + '%', total === null ? 'chưa quét' : `${idx}/${total} bài`, idxRate === null ? 'var(--t-fg-muted)' : idxRate >= 80 ? 'var(--t-success)' : idxRate >= 50 ? 'var(--t-warn)' : 'var(--t-danger)')}
@@ -14441,82 +14444,44 @@ async function wstOpenHistoryModal(wsId) {
 
 
 // Tự động kiểm tra trạng thái Index của website qua GSC Inspection API hoặc Serper Fallback
-async function wstCheckIndexStatus(wsId) {
-  const w = websites.find(x => x.id === wsId);
-  const site = getWstSite(wsId);
-  if (!w || !site) return;
-  if (wstIsCMB(w)) { if (typeof toast === 'function') toast('Site CMB (đang cấu hình bot) — không check index', '#8250df'); return; }
-
-  // Hiển thị trạng thái đang check (loading)
-  const td = document.getElementById(`index_td_${wsId}`);
-  if (td) td.innerHTML = '⏳';
-
-  const token = sessionStorage.getItem('gsc_access_token');
-  if (token) {
-    try {
-      const homeUrl = wstCurrentUrl(w);
-      const gscPropertyUrl = await wstGetExactGscPropertyUrl(homeUrl);
-      const inspectResult = await wstInspectUrlGsc(gscPropertyUrl, homeUrl);
-      if (inspectResult) {
-        const finalStatus = wstGetFriendlyIndexReason(inspectResult);
-
-        // Cập nhật vào entry mới nhất hoặc tạo mới cho ngày hôm nay
-        const tbDay = todayVN();
-        if(!site.entries) site.entries = [];
-        const entries = site.entries.slice().sort((a,b)=>b.date.localeCompare(a.date));
-        let last = entries[0];
-        if(last && last.date === tbDay) {
-          last.indexed = finalStatus;
-          last.idxBy = 'gsc';
-        } else {
-          site.entries.push({
-            id: 'wste'+Date.now(),
-            date: tbDay,
-            rank: (last && last.rank !== undefined) ? last.rank : 'Out 100',
-            backlinks: (last && last.backlinks !== undefined) ? last.backlinks : null,
-            indexed: finalStatus,
-            idxBy: 'gsc',
-            moBot: site.moBot || 'Mở',
-            note: ''
-          });
-        }
-
-        saveWsTrack(wsId);
-        wstAddChangelog(wsId, 'manual_entry', `Kiểm tra Index ${homeUrl} bằng GSC Inspection: ${finalStatus === 'Đã index' ? 'Đã Index ✅' : 'Chưa Index ❌'}`);
-        renderWsTrack();
-        toast(`✓ GSC Inspect ${homeUrl}: ${finalStatus === 'Đã index' ? 'Đã Index' : 'Chưa Index'}`, '#27ae60');
-        return;
-      }
-    } catch (gscErr) {
-      console.warn('[GSC Inspect Single check failed, falling back to Serper]', gscErr);
-    }
-  }
-
-  // Fallback: Check qua Serper
-  if (confirm('Không có dữ liệu GSC hoặc chưa đăng nhập. Bạn có muốn dùng API Serper (tốn 1 credit) để kiểm tra trạng thái Index của domain ' + wstCurrentUrl(w) + ' không?')) {
-    await wstCheckIndexStatusSerper(wsId);
-  } else {
-    renderWsTrack();
-  }
-}
-
-// Kiểm tra Index dự phòng bằng Serper (site:domain)
 async function wstCheckIndexStatusSerper(wsId) {
   const w = websites.find(x => x.id === wsId);
   const site = getWstSite(wsId);
   if (!w || !site) return;
+  if (wstIsCMB(w)) { toast('Site CMB (đang cấu hình bot) — không check index', '#8250df'); return; }
   if (!wtApiKey) {
     toast("Chưa cấu hình API Key Serper!", "#e74c3c");
     renderWsTrack();
     return;
   }
-  const td = document.getElementById(`index_td_${wsId}`);
+  if (!confirm('Check index ' + wstCurrentUrl(w) + ' bằng Serper (tốn 1 credit, còn ' + wtSerperCredits + ')?')) return;
+  const td = document.getElementById(`idxs_td_${wsId}`);
   if (td) td.innerHTML = '⏳';
   const r = await wstDomainIndexSerper(wsId);
   if (r && !r.error) saveWsTrack(wsId);
   renderWsTrack();
   if (!r || r.error) toast('Lỗi khi kiểm tra index bằng Serper!' + (r && r.error ? ' ' + r.error : ''), '#e74c3c');
   else toast(`✓ Check Index ${r.domain}: ${r.indexed ? 'Đã Index' : 'Chưa Index' + (r.others ? ` (Google có ${r.others} trang khác nhưng không có đúng URL này)` : '')}`, '#27ae60');
+}
+
+async function wstCheckIndexStatusExt(wsId) {
+  const w = websites.find(x => x.id === wsId);
+  const site = getWstSite(wsId);
+  if (!w || !site) return;
+  if (wstIsCMB(w)) { toast('Site CMB (đang cấu hình bot) — không check index', '#8250df'); return; }
+  if (!window.NTH) { toast('Chưa tải được 🤖 Tiện ích', '#e74c3c'); return; }
+  let list = [];
+  try { list = await NTH.workers(true); } catch (e) {}
+  const me = NTH.mine();
+  const m = list.find(x => x.wid === me && x.online) || list.find(x => x.online);
+  if (!m) { toast('Chưa có máy nào chạy tiện ích online — bấm 🤖 Tiện ích để kết nối', '#e74c3c'); return; }
+  const td = document.getElementById(`idxe_td_${wsId}`);
+  if (td) td.innerHTML = '⏳';
+  const r = await wstDomainIndexSerper(wsId, { src: { mode: 'ext', wid: m.wid, label: m.label }, onProg: (t) => { const c = document.getElementById(`idxe_td_${wsId}`); if (c) { c.innerHTML = '⏳'; c.title = t; } } });
+  if (r && !r.error) saveWsTrack(wsId);
+  renderWsTrack();
+  if (!r || r.error) toast('Lỗi khi check index bằng tiện ích (máy ' + m.label + ')' + (r && r.error ? ': ' + r.error : ''), '#e74c3c');
+  else toast(`✓ Check Index ${r.domain} (tiện ích · ${m.label}): ${r.indexed ? 'Đã Index' : 'Chưa Index' + (r.others ? ` (Google có ${r.others} trang khác nhưng không có đúng URL này)` : '')}`, '#27ae60');
 }
 
 // Bổ sung các lệnh đồng bộ khi gọi Add/Remove từ Dashboard
