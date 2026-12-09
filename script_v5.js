@@ -1394,11 +1394,10 @@ function showPage(name) {
   if (name === 'staff' && typeof renderStaffList === 'function') renderStaffList();
   if (name === 'tasks' && typeof renderTasksOverview === 'function') renderTasksOverview(); checkAndResetRecurringTasks(); renderRecurringTasks();
   if (name === 'recurring' && typeof renderRecurringTasks === 'function') renderRecurringTasks();
-  if (name === 'wstrack' && typeof renderWsTrack === 'function') { if (_wstMode === 'budget' && window.BUD) BUD.enter(); renderWsTrack(); }
+  if (name === 'wstrack' && typeof renderWsTrack === 'function') { if (_wstMode === 'budget' && window.BUD) BUD.enter(); if (_wstMode === 'ga4' && window.G4) G4.enter(); renderWsTrack(); }
   if (name === 'seoaudit' && typeof saInit === 'function') saInit();
   if (name === 'kwbank' && typeof kbInit === 'function') kbInit();
   if (name === 'domainhunt' && typeof dhInit === 'function') dhInit();
-  if (name === 'ga4' && typeof g4Init === 'function') g4Init();
   if (name === 'billing' && typeof renderBilling === 'function') {
     renderBilling();
     wstSyncBillingAll(); // Tự động sync khi người dùng click vào tab hóa đơn
@@ -2641,12 +2640,12 @@ let _wstMode = 'seo';
 
 function wstApplyModeUI(){
   var isC = _wstMode === 'content';
-  var isB = _wstMode === 'budget';
+  var isB = _wstMode === 'budget' || _wstMode === 'ga4';
   var tSeo = document.getElementById('wstToolsSeo');
   var tCon = document.getElementById('wstToolsContent');
   if (tSeo) tSeo.style.display = (isC || isB) ? 'none' : 'flex';
   if (tCon) tCon.style.display = isC ? 'flex' : 'none';
-  ['seo','content','budget'].forEach(function(k){
+  ['seo','content','budget','ga4'].forEach(function(k){
     var b = document.getElementById('wstModeBtn_'+k);
     if(!b) return;
     var on = (k === _wstMode);
@@ -2661,12 +2660,14 @@ function wstApplyModeUI(){
   var adv = document.getElementById('wstAdvancedFilters');
   if (adv && (isC || isB)) adv.style.display = 'none';
   if (window.BUD) BUD.applyUI();
+  if (window.G4) G4.applyUI();
 }
 
 function wstSetMode(m){
-  _wstMode = (m === 'content') ? 'content' : (m === 'budget' && window.BUD) ? 'budget' : 'seo';
+  _wstMode = (m === 'content') ? 'content' : (m === 'budget' && window.BUD) ? 'budget' : (m === 'ga4' && window.G4) ? 'ga4' : 'seo';
   localStorage.setItem('wst_mode', _wstMode);
   if (_wstMode === 'budget') BUD.enter();
+  if (_wstMode === 'ga4') G4.enter();
   wstApplyModeUI();
   renderWsTrack();
 }
@@ -3106,6 +3107,7 @@ function wstApplyColgroup(){
     ? [8.4, 8.4, 8.4, 8.4, 7, 12]
     : [5.5, 5.5, 5.5, 5.5, 5.5, 5.5, 6, 12];
   if (_wstMode === 'budget' && window.BUD) { var cgB = BUD.colgroup(); LEFT = cgB.LEFT; RIGHT = cgB.RIGHT; }
+  if (_wstMode === 'ga4' && window.G4) { var cgG = G4.colgroup(); LEFT = cgG.LEFT; RIGHT = cgG.RIGHT; }
   var cg = tbl.querySelector('colgroup');
   if (!cg) { cg = document.createElement('colgroup'); tbl.insertBefore(cg, tbl.firstChild); }
   cg.innerHTML = LEFT.concat(RIGHT).map(function(w){ return '<col style="width:' + w + '%">'; }).join('');
@@ -3114,6 +3116,7 @@ function wstApplyColgroup(){
 // Tiêu đề các cột PHẢI theo chế độ
 function wstHeadRight(){
   if (_wstMode === 'budget' && window.BUD) return BUD.headRight();
+  if (_wstMode === 'ga4' && window.G4) return G4.headRight();
   // Bề rộng CỐ ĐỊNH cho từng cột phải -> đổi chế độ bảng không thò thụt
   var th = function(label, w, title){   // w giữ lại cho dễ đọc, bề rộng thật do colgroup quyết định
     return '<th style="padding:8px 6px;text-align:center;font-size:11px;white-space:nowrap"'
@@ -4769,6 +4772,7 @@ function renderWsTrack(){
   }
 
   let list = allTrackedWs.filter(w=>{
+    if (_wstMode === 'ga4' && window.G4 && !G4.keep(w)) return false;
     let kids301 = getW301Children(w);
     let match301 = kids301.some(k => k.brand.toLowerCase().includes(q) || (k.url||'').toLowerCase().includes(q));
     if(q && !w.brand.toLowerCase().includes(q) && !(w.url||'').toLowerCase().includes(q) && !match301) return false;
@@ -4929,6 +4933,10 @@ function renderWsTrack(){
         valA = ix(siteA);
         valB = ix(siteB);
       }
+      else if (String(_wstSortCol).startsWith('g_') && window.G4) {
+        valA = G4.sortVal(a, _wstSortCol);
+        valB = G4.sortVal(b, _wstSortCol);
+      }
       else if (String(_wstSortCol).startsWith('b_') && window.BUD) {
         valA = BUD.sortVal(a, _wstSortCol);
         valB = BUD.sortVal(b, _wstSortCol);
@@ -5002,8 +5010,8 @@ function renderWsTrack(){
       <th onclick="wstHandleSort('brand')" style="padding:8px 10px;text-align:left;font-size:11px;cursor:pointer;user-select:none">Website (gốc) ${wstGetSortIndicator('brand')}</th>
       <th onclick="wstHandleSort('team')" style="padding:8px 10px;text-align:left;font-size:11px;cursor:pointer;user-select:none">Team ${wstGetSortIndicator('team')}</th>
       <th onclick="wstHandleSort('wstt')" style="padding:8px 6px;text-align:left;font-size:11px;cursor:pointer;user-select:none;white-space:nowrap">Trạng thái ${wstGetSortIndicator('wstt')} <span id="wsttMgrBtn" onclick="event.stopPropagation();wsttOpenMgr()" title="Thêm / đổi màu / đổi tên / xoá trạng thái" style="cursor:pointer;padding:0 3px">⚙</span></th>
-      ${_wstMode === 'budget' ? '' : `<th onclick="wstHandleSort('keyword')" style="padding:8px 10px;text-align:left;font-size:11px;cursor:pointer;user-select:none">Từ khóa SEO ${wstGetSortIndicator('keyword')}</th>`}
-      ${_wstMode !== 'content' && _wstMode !== 'budget' ? '<th onclick="wstHandleSort(\'redirect301\')" style="padding:8px 10px;text-align:center;font-size:11px;cursor:pointer;user-select:none">Lệnh 301 ' + wstGetSortIndicator('redirect301') + '</th>' : ''}
+      ${(_wstMode === 'budget' || _wstMode === 'ga4') ? '' : `<th onclick="wstHandleSort('keyword')" style="padding:8px 10px;text-align:left;font-size:11px;cursor:pointer;user-select:none">Từ khóa SEO ${wstGetSortIndicator('keyword')}</th>`}
+      ${_wstMode !== 'content' && _wstMode !== 'budget' && _wstMode !== 'ga4' ? '<th onclick="wstHandleSort(\'redirect301\')" style="padding:8px 10px;text-align:center;font-size:11px;cursor:pointer;user-select:none">Lệnh 301 ' + wstGetSortIndicator('redirect301') + '</th>' : ''}
       ${wstHeadRight()}
     </tr>`;
   }
@@ -5065,7 +5073,7 @@ function renderWsTrack(){
         ${teamBadgeHtml(w.team || 'Team 01', 'lg')}
       </td>
       ${wsttCell(w)}
-      ${_wstMode === 'budget' ? '' : `<td style="padding:8px 10px;font-size:11px;">
+      ${(_wstMode === 'budget' || _wstMode === 'ga4') ? '' : `<td style="padding:8px 10px;font-size:11px;">
         <div style="display:flex;align-items:center;gap:4px">
           <input type="text" placeholder="${w.brand||'Nhập từ khóa...'}" value="${site?.mainKeyword || w.brand || ''}" onchange="wstSaveKeyword(${w.id}, this.value)" style="width:100px;font-size:11px;padding:2px 4px;height:24px">
           <button onclick="var btn=this;btn.innerHTML='⏳'; wstFetchRank(${w.id}).then(r=>{btn.innerHTML='↺'; renderWsTrack(); if(r.error)toast(r.error,'#e74c3c'); else toast('Xong!','#27ae60')})" style="background:none;border:1px solid var(--gray-border);border-radius:4px;cursor:pointer;padding:2px 4px;font-size:10px" title="Kiểm tra rank ngay">↺</button>
@@ -5074,7 +5082,7 @@ function renderWsTrack(){
       ${wstRender301Cell(w, site)}
       
       
-      ${_wstMode==='budget' ? BUD.rowRight(w, site) : _wstMode==='content' ? wstRowRightContent(w, site) : `
+      ${_wstMode==='budget' ? BUD.rowRight(w, site) : _wstMode==='ga4' ? G4.rowRight(w, site) : _wstMode==='content' ? wstRowRightContent(w, site) : `
       ${(()=>{
         const gscData = wstGetGscPeriodData(w.id, _wstGscPeriod);
         
@@ -5174,6 +5182,7 @@ function renderWsTrack(){
     </tr>`;
   }).join('');
 
+  if (_wstMode === 'ga4' && window.G4) G4.afterRender();
   // Render bulk bar
   wstRenderBulkBar();
 }
@@ -17144,7 +17153,7 @@ function wstCancelRedirect301(cmdId) {
 
 // --- HELPER RENDER 301 CELL TO PREVENT NESTED TEMPLATE LITERAL ERROR ---
 function wstRender301Cell(w, site) {
-  if (_wstMode === 'content' || _wstMode === 'budget') return '';
+  if (_wstMode === 'content' || _wstMode === 'budget' || _wstMode === 'ga4') return '';
   const redirectCmds = wst301Items(site, w);
   const hasActiveRedirect = redirectCmds.some(cmd => cmd.status === 'Đang 301');
   const reCmd = redirectCmds.find(cmd => cmd.status === 'Đang 301' && wst301PrevDest(site, cmd));
