@@ -392,6 +392,7 @@ const server = http.createServer(async (req, res) => {
 
   if (url.startsWith("/api/domain-hunt/")) return require("./lib/domain_hunt").handle(req, res, url, ntSpace(req), readBody);
   if (url.startsWith("/api/budget/")) return require("./lib/budget").handle(req, res, url, readBody);
+  if (url.startsWith("/api/ga4/")) return require("./lib/ga4").handle(req, res, url, readBody);
   if (url.startsWith("/api/agent/")) return require("./lib/agent").handle(req, res, url, req.ntAuth, readBody);
   if (url.startsWith("/api/report/")) return require("./lib/report").handle(req, res, url, readBody);
   if (url === "/api/track-hosts" || url === "/api/gamc/track-hosts") {
@@ -675,6 +676,7 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, "127.0.0.1", () => {
   hub.start();
   require("./lib/domain_hunt").start();
+  require("./lib/ga4").start();
   console.log(`✅  Dashboard server running on http://localhost:${PORT}`);
   console.log(`   Admin panel : http://localhost:${PORT}/admin`);
   console.log(`   Config API  : http://localhost:${PORT}/api/config`);

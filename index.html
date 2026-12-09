@@ -274,6 +274,7 @@
       <button type="button" class="sidebar-sub-item" onclick="showPage('prompts')"><i class="fa fa-code"></i> Prompt</button>
       <button type="button" class="sidebar-sub-item" onclick="showPage('links')"><i class="fa fa-link"></i> Link quan trọng</button>
       <button type="button" class="sidebar-sub-item" onclick="showPage('wstrack')"><i class="fa fa-desktop"></i> Theo dõi web</button>
+      <button type="button" class="sidebar-sub-item" onclick="showPage('ga4')"><i class="fa fa-bar-chart"></i> GA4</button>
       <button type="button" class="sidebar-sub-item" onclick="showPage('seoaudit')"><i class="fa fa-search"></i> SEO Audit</button>
       <button type="button" class="sidebar-sub-item" onclick="showPage('kwbank')"><i class="fa fa-key"></i> Kho từ khóa</button>
       <button type="button" class="sidebar-sub-item" onclick="showPage('domainhunt')"><i class="fa fa-crosshairs"></i> Săn domain</button>
@@ -927,6 +928,7 @@
 <div id="page-kwbank" class="page is-hidden"></div>
 
 <div id="page-domainhunt" class="page is-hidden"></div>
+<div id="page-ga4" class="page is-hidden"></div>
 
 <div id="page-wstrack" class="page">
   <div class="panel" style="display:flex;flex-direction:column;height:calc(100vh - 90px);overflow:hidden">
@@ -1881,7 +1883,7 @@
   </script>
   <script src="firebase.js?v=20261122_sec1"></script>
   <script src="agent_ui.js?v=20261208_cn3"></script>
-  <script src="script_v5.js?v=20261209_idx3"></script>
+  <script src="script_v5.js?v=20261209_ga4a"></script>
   <script src="budget_ui.js?v=20261209_bpm1"></script>
   <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
@@ -1889,6 +1891,7 @@
   <script src="content_mgr.js?v=20261118_cm1"></script>
   <script src="keyword_bank.js?v=20261120_kb13"></script>
   <script src="domain_hunt_ui.js?v=20261209_grp1"></script>
+  <script src="ga4_ui.js?v=20261209_ga4a"></script>
 
 <!-- BILLING ADD/EDIT MODAL -->
 <div class="modal-overlay" id="billingModal" onclick="if(event.target===this)closeBillingModal()">
