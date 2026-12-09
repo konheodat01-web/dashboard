@@ -1642,6 +1642,7 @@ tr.bud-can>td.r{text-decoration:line-through}
       const o = ov('budBpOv', 520, '<h3>✎ Giá thực tế · mẻ ' + tsHm(b.id) + ' · nhóm ' + esc(g || '—') + '</h3>'
         + '<div class="bud-m bud-s">' + b.ds.length + ' domain Mua DONE · giá gửi ' + fu(b.est) + (D.rate ? ' ≈ ' + fv(b.est * D.rate) : '') + '. Không tính domain Không mua được.</div>'
         + '<div class="g2"><div><label class="f">Giá thực tế USDT</label><input class="f" data-k="usdt" inputmode="decimal" value="' + (R.usdt ? String(R.usdt).replace('.', ',') : '') + '" placeholder="vd ' + String(b.est).replace('.', ',') + '"></div><div><label class="f">hoặc VND</label><input class="f" data-k="vnd" inputmode="decimal" value="' + (R.vnd ? R.vnd.toLocaleString('vi-VN') : '') + '"></div></div>'
+        + (b.est > 0 ? '<div style="margin-top:6px"><button type="button" class="bud-btn" data-x="match" title="Giá thực tế = đúng giá gửi, VND quy đổi theo Binance P2P lúc bấm">✓ Khớp giá gửi · ' + fu(b.est) + '</button></div>' : '')
         + '<div class="bud-m bud-s" data-k="info" style="margin-top:4px">' + (b.real ? 'Tỷ giá đã lưu: 1 USDT = ' + rateTxt(b.real.rate) + '. Sửa 1 ô thì giữ ô kia (tỷ giá suy ra); xoá 1 ô để tự quy đổi theo Binance.' : 'Nhập tay cả USDT và VND đã trả thì không phụ thuộc tỷ giá. Chỉ nhập 1 ô thì ô kia quy đổi theo Binance P2P hôm nay.') + '</div>'
         + '<div class="bud-m bud-s" data-k="diff" style="margin-top:4px"></div>'
         + '<label class="f">Ghi chú</label><input class="f" data-k="note" value="' + esc(b.real ? b.real.note : '') + '">'
@@ -1654,11 +1655,12 @@ tr.bud-can>td.r{text-decoration:line-through}
         q('diff').innerHTML = Math.abs(du) < 0.005 ? 'Khớp giá gửi' : '<span style="color:' + (dv > 0 ? 'var(--t-danger)' : 'var(--t-success)') + '">' + (dv > 0 ? 'Phát sinh +' : 'Chiết khấu −') + fu(Math.abs(du)) + ' (' + fv(Math.abs(dv)) + ')</span> — chỉ cộng vào tổng tháng ' + mLabel(monOf(b.id));
       };
       showDiff();
-      bindMoney(q, R, (t, bad) => { q('info').innerHTML = bad ? '<span style="color:var(--t-danger)">⚠️ ' + esc(t) + '</span>' : esc(t); }, showDiff);
+      const onMoney = bindMoney(q, R, (t, bad) => { q('info').innerHTML = bad ? '<span style="color:var(--t-danger)">⚠️ ' + esc(t) + '</span>' : esc(t); }, showDiff);
       o.addEventListener('click', async e => {
         const x = e.target.closest('[data-x]');
         if (!x) return;
         if (x.dataset.x === 'no') { o.remove(); return; }
+        if (x.dataset.x === 'match') { q('usdt').value = String(b.est).replace('.', ','); q('vnd').value = ''; R.man.vnd = false; q('err').textContent = ''; onMoney('usdt'); return; }
         const clear = x.dataset.x === 'clear';
         if (!clear && R.seq && !R.rate) { q('err').textContent = 'Đang lấy tỷ giá, đợi 1 giây rồi bấm Lưu lại'; return; }
         if (!clear && !(R.usdt > 0)) { q('err').textContent = 'Chưa nhập giá thực tế'; return; }
