@@ -21,6 +21,8 @@
   const SENT = 'Đã gửi';
   try { const m = localStorage.getItem('dhMode'); if (['tree', 'sub', 'all'].includes(m)) S.mode = m; } catch (e) {}
   S.lastOf = { sub: 'pass' };
+  const DEF_GRP = ({ main: '7', s01: '88' })[window.NT_SPACE || 'main'] || '';
+  if (DEF_GRP) { S.xfs['mine:tree'] = { grp: { mode: 'in', set: new Set([DEF_GRP]) } }; S.xfs['mine:flat'] = { hgrp: { mode: 'in', set: new Set([DEF_GRP]) } }; }
   try { const v = localStorage.getItem('dhView'); if (VIEWS.some(x => x[0] === v)) { S.view = v; S.lastOf[topOf(v)] = v; } } catch (e) {}
   const MODES = [['tree', '🌳 Theo domain'], ['sub', '🔗 Chỉ subdomain'], ['all', '📋 Tất cả (gốc + sub)']];
   const flatMode = () => S.view === 'mine' && S.mode !== 'tree';
@@ -1342,7 +1344,7 @@
     });
   }
 
-  const PK = { q: '', free: true, sort: '', xf: {} };
+  const PK = { q: '', free: true, sort: '', xf: DEF_GRP ? { grp: new Set([DEF_GRP]) } : {} };
   const PK_COLS = [['kind', 'URL'], ['dk', 'Loại domain'], ['price', 'Giá'], ['n', 'Số trang'], ['grp', 'Nhóm'], ['stt', 'Trạng thái'], ['buy', 'Ngày mua']];
   window.dhPick = async function (onPick, opt) {
     const old = document.getElementById('dhPickOv');
