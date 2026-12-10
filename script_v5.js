@@ -16733,6 +16733,18 @@ function wst301Tok(word) {
   return new RegExp('(?<![\\p{L}\\p{N}_.-])' + e + '(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}])', 'giu');
 }
 
+function wst301Url(label) {
+  const e = String(label).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp('(?<![\\p{L}\\p{N}_.-])' + e + '\\.[\\p{L}\\p{N}]', 'iu');
+}
+
+function wst301Cnt(t, k) {
+  const v = String(t || '');
+  const n = [...v].length, wd = (v.match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}'’._-]*/gu) || []).length;
+  const max = k === 'rmTitle' ? 60 : k === 'rmDesc' ? 160 : 0;
+  return `<span style="color:${max && n > max ? '#f85149' : 'var(--t-fg-muted)'}">${n}${max ? '/' + max : ''} ký tự · ${wd} từ</span>`;
+}
+
 function wst301Case(m, v) {
   if (/\p{L}/u.test(m) && m === m.toUpperCase()) return v.toUpperCase();
   if (m[0] && m[0] !== m[0].toLowerCase()) return v.charAt(0).toUpperCase() + v.slice(1);
@@ -16744,6 +16756,7 @@ function wst301Rename(text, oldL, newL, brand) {
   if (!t.trim()) return { v: t, how: 'empty' };
   if (oldL && wst301Tok(oldL).test(t)) return { v: t.replace(wst301Tok(oldL), m => wst301Case(m, newL)), how: 'replace' };
   if (wst301Tok(newL).test(t)) return { v: t, how: 'same' };
+  if ([oldL, newL].some(l => l && wst301Url(l).test(t))) return { v: t, how: 'url' };
   if (brand) {
     const re = wst301Tok(brand);
     const m = re.exec(t);
@@ -16961,12 +16974,12 @@ async function wst301DoHome(c, box, st) {
 
 function wst301ApproveMany(el, groups, many) {
   const E = escHtml;
-  const tagOf = (f, g) => ({ replace: ['Thay ' + g.oldL + ' → ' + g.newL, '#3fb950'], insert: ['Đề xuất chèn sau brand', '#e3b341'], none: ['Không thấy domain src / brand — sửa tay', '#f85149'], same: ['Đã có ' + g.newL, 'var(--t-fg-muted)'] })[f.how];
+  const tagOf = (f, g) => ({ replace: ['Thay ' + g.oldL + ' → ' + g.newL, '#3fb950'], insert: ['Đề xuất chèn sau brand', '#e3b341'], none: ['Không thấy domain src / brand — sửa tay', '#f85149'], same: ['Đã có ' + g.newL, 'var(--t-fg-muted)'], url: ['Đã có URL — giữ nguyên', 'var(--t-fg-muted)'] })[f.how];
   const row = (f, gi, i, g) => `<div style="display:grid;grid-template-columns:150px 1fr;gap:6px 10px;padding:6px 0;border-top:1px solid var(--t-border)">
       <div style="font-size:12px;font-weight:600">${E(f.label)}${f.how !== 'skip' ? `<div style="font-size:10px;font-weight:400;color:${tagOf(f, g)[1]}">${E(tagOf(f, g)[0])}</div>` : ''}</div>
       ${f.how === 'skip' ? `<div style="font-size:12px;color:var(--t-fg-muted)">${E(f.miss || 'Bỏ qua')}</div>` : `<div style="display:flex;flex-direction:column;gap:4px">
-        <div style="font-size:12px;color:var(--t-fg-muted);word-break:break-word">${E(f.cur)}</div>
-        <textarea data-g="${gi}" data-i="${i}" rows="2" style="width:100%;box-sizing:border-box;background:var(--t-canvas);color:var(--t-fg);border:1px solid var(--t-border);border-radius:6px;padding:6px;font-size:12px;resize:vertical">${E(f.next)}</textarea></div>`}
+        <div style="font-size:12px;color:var(--t-fg-muted);word-break:break-word">${E(f.cur)} <span style="font-size:10px;white-space:nowrap">(${wst301Cnt(f.cur, f.k)})</span></div>
+        <textarea data-g="${gi}" data-i="${i}" data-k="${f.k}" rows="2" oninput="this.nextElementSibling.innerHTML=wst301Cnt(this.value,this.dataset.k)" style="width:100%;box-sizing:border-box;background:var(--t-canvas);color:var(--t-fg);border:1px solid var(--t-border);border-radius:6px;padding:6px;font-size:12px;resize:vertical">${E(f.next)}</textarea><div style="font-size:10px;text-align:right">${wst301Cnt(f.next, f.k)}</div></div>`}
     </div>`;
   el.innerHTML = `<div style="margin-top:12px;border:1px solid #e3b341;border-radius:8px;padding:10px">
     <div style="font-weight:700;margin-bottom:8px">Duyệt Trước → Sau${many ? ' cho ' + groups.length + ' web' : ''} (sửa ô Sau nếu cần)</div>
