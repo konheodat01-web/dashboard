@@ -16842,6 +16842,7 @@ function wst301OpenCheck(cmdId) {
         <div style="color:var(--t-fg-muted)">Bước 1 luôn chạy: truy cập <b>https://${E(c.src)}/</b> xem đã chuyển đúng về <b>${E(c.dest)}</b> chưa, có time out / 404 không. Bước 1 không đạt thì dừng.</div>
         <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer${c.merge ? ';opacity:.5' : ''}"><input type="checkbox" id="w3cHome" ${c.merge ? 'disabled' : ''} style="margin-top:2px"> <span><b>Bước 2 · Sửa tiêu đề + H1 + Rank Math trang chủ</b><br><span style="font-size:11px;color:var(--t-fg-muted)">${c.merge ? 'Lệnh gộp site: không đổi tên trang chủ site đích' : `Đăng nhập ${E(c.dest)} bằng tài khoản ${E(c.auth.from)}; đổi <b>${E(wst301Label(c.src))}</b> → <b>${E(wst301Label(c.dest))}</b> (dạng không đuôi). Không thấy ${E(wst301Label(c.src))} thì đề xuất chèn sau brand "${E(c.brand)}" và chờ bạn duyệt.`}</span></span></label>
         <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="w3cGsc" style="margin-top:2px"> <span><b>Bước 3 · Thêm GSC cho ${E(c.dest)}</b><br><span style="font-size:11px;color:var(--t-fg-muted)">Lấy mã, gắn vào Rank Math (không có thì Flatsome Header Scripts), xác minh + nạp 4 sitemap</span></span></label>
+        ${wst301GscLine()}
         ${c.auth.user && c.auth.pass ? '' : '<div style="color:#f85149;font-size:12px">⚠️ Chưa có tài khoản / mật khẩu quản trị — bước 2, 3 sẽ lỗi</div>'}
       </div>
       <div id="w3cSteps" style="display:none;flex-direction:column;gap:10px;font-size:13px"></div>
@@ -16895,12 +16896,22 @@ async function wst301StartCheck(cmdId, siteId) {
       }
       if (!opts.gsc) st(3, '⏭', 'Không chọn');
       else {
-        try {
-          st(3, '⏳', 'Đang chạy…');
-          await wst301Gsc(c, t => st(3, '⏳', escHtml(t)), q('w3cX3'));
-          st(3, '✅', `Đã xác minh ${wst301Esc(c.dest)} trên GSC · nạp sitemap ở dưới`, '#3fb950');
-          sum.push('GSC ✓');
-        } catch (e) { st(3, '❌', escHtml(e.message), '#f85149'); sum.push('GSC ✗ ' + e.message); }
+        for (;;) {
+          try {
+            st(3, '⏳', 'Đang chạy…');
+            await wst301Gsc(c, t => st(3, '⏳', escHtml(t)), q('w3cX3'));
+            st(3, '✅', `Đã xác minh ${wst301Esc(c.dest)} trên GSC · nạp sitemap ở dưới`, '#3fb950');
+            sum.push('GSC ✓');
+          } catch (e) {
+            if (e.auth) {
+              st(3, '🔑', escHtml(e.message), '#e3b341');
+              if (await wst301WaitAuth(q('w3cX3'), e.message + ' — đăng nhập lại để chạy tiếp bước 3')) continue;
+              st(3, '⏭', 'Bỏ qua — mất phiên GSC (' + escHtml(e.message) + ')');
+              sum.push('GSC bỏ qua (mất phiên)');
+            } else { st(3, '❌', escHtml(e.message), '#f85149'); sum.push('GSC ✗ ' + e.message); }
+          }
+          break;
+        }
       }
     }
   } finally {
@@ -17022,7 +17033,8 @@ function wst301BulkOpen() {
       <div id="w3cOpts" style="display:flex;flex-direction:column;gap:10px;font-size:13px;margin-bottom:12px">
         <div style="color:var(--t-fg-muted)">Mỗi web check lệnh đang 301 (không có thì lệnh hoàn thành gần nhất). Bước 1 luôn chạy; web nào không đạt thì bỏ qua bước 2, 3 của web đó.</div>
         <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="w3cHome" style="margin-top:2px"> <span><b>Bước 2 · Sửa tiêu đề + H1 + Rank Math trang chủ cho tất cả</b><br><span style="font-size:11px;color:var(--t-fg-muted)">Đọc trang chủ đích của mọi web đạt bước 1 rồi hiện 1 bảng Trước → Sau chung để duyệt → Lưu tất cả / Không sửa web nào. Lệnh gộp site không sửa.</span></span></label>
-        <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="w3cGsc" style="margin-top:2px"> <span><b>Bước 3 · Thêm GSC cho domain đích của tất cả</b><br><span style="font-size:11px;color:var(--t-fg-muted)">Gắn mã, xác minh, nạp 4 sitemap — lần lượt từng web</span></span></label>
+        <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="w3cGsc" style="margin-top:2px"> <span><b>Bước 3 · Thêm GSC cho domain đích của tất cả</b><br><span style="font-size:11px;color:var(--t-fg-muted)">Gắn mã, xác minh, nạp 4 sitemap — lần lượt từng web. Mất phiên giữa chừng thì dừng chờ đăng nhập lại rồi chạy tiếp</span></span></label>
+        ${wst301GscLine()}
       </div>
       <table style="width:100%;border-collapse:collapse;font-size:12px">
         <thead><tr style="border-bottom:1px solid var(--t-border);color:var(--t-fg-muted);text-align:left"><th style="padding:6px">#</th><th style="padding:6px">Lệnh (src → đích)</th><th style="padding:6px;width:24%">B1 · 301</th><th style="padding:6px;width:26%">B2 · Trang chủ</th><th style="padding:6px;width:22%">B3 · GSC</th></tr></thead>
@@ -17090,15 +17102,30 @@ async function wst301BulkStart() {
     }
     if (!opts.gsc) pass.forEach(i => cell(i, 3, '⏭', 'Không chọn'));
     else {
+      let noAuth = false;
       for (const i of pass) {
         const x = R[i];
-        cell(i, 3, '⏳', 'Đang chạy…');
-        try {
-          await wst301Gsc(x.c, t => cell(i, 3, '⏳', escHtml(t)), null);
-          cell(i, 3, '✅', 'Đã xác minh · nạp sitemap…', '#3fb950');
-          await wstLoadAndSubmitSitemaps('https://' + x.c.dest + '/', sessionStorage.getItem('gsc_access_token'), q(`w3bS${i}`));
-          x.sum.push('GSC ✓');
-        } catch (e) { cell(i, 3, '❌', escHtml(e.message), '#f85149'); x.sum.push('GSC ✗ ' + e.message); }
+        if (noAuth) { cell(i, 3, '⏭', 'Bỏ qua — mất phiên GSC'); x.sum.push('GSC bỏ qua (mất phiên)'); continue; }
+        for (;;) {
+          cell(i, 3, '⏳', 'Đang chạy…');
+          try {
+            await wst301Gsc(x.c, t => cell(i, 3, '⏳', escHtml(t)), null);
+            cell(i, 3, '✅', 'Đã xác minh · nạp sitemap…', '#3fb950');
+            await wstLoadAndSubmitSitemaps('https://' + x.c.dest + '/', sessionStorage.getItem('gsc_access_token'), q(`w3bS${i}`));
+            x.sum.push('GSC ✓');
+          } catch (e) {
+            if (e.auth) {
+              cell(i, 3, '🔑', escHtml(e.message) + ' — chờ đăng nhập lại', '#e3b341');
+              const el = q('w3cAppr');
+              el.scrollIntoView({ block: 'center' });
+              if (await wst301WaitAuth(el, e.message + ' ở web ' + (i + 1) + ' (' + x.c.dest + ') — đăng nhập lại để chạy tiếp từ web này', 'Bỏ qua bước 3 các web còn lại')) continue;
+              noAuth = true;
+              cell(i, 3, '⏭', 'Bỏ qua — mất phiên GSC');
+              x.sum.push('GSC bỏ qua (mất phiên)');
+            } else { cell(i, 3, '❌', escHtml(e.message), '#f85149'); x.sum.push('GSC ✗ ' + e.message); }
+          }
+          break;
+        }
       }
     }
   } finally {
@@ -17111,13 +17138,45 @@ async function wst301BulkStart() {
   }
 }
 
+function wst301AuthErr(m) { const e = new Error(m || 'Phiên Google GSC đã hết hạn'); e.auth = true; return e; }
+
+function wst301GscLine() {
+  const em = sessionStorage.getItem('gsc_access_token') ? (sessionStorage.getItem('gsc_user_email') || 'đã đăng nhập') : 'chưa đăng nhập';
+  return `<div style="display:flex;align-items:center;gap:8px;margin:-4px 0 0 24px;font-size:11px;color:var(--t-fg-muted)">GSC: <span class="w3cGscEm">${wst301Esc(em)}</span><button class="btn btn-sm btn-outline w3cRelog" style="font-size:11px;padding:2px 8px" onclick="wst301Relogin()">🔑 Đăng nhập lại GSC</button></div>`;
+}
+
+async function wst301Relogin() {
+  sessionStorage.removeItem('gsc_access_token');
+  const t = await wstGetGscTokenForVerification();
+  const em = t ? (sessionStorage.getItem('gsc_user_email') || 'đã đăng nhập') : 'chưa đăng nhập';
+  document.querySelectorAll('#wst301ChkBox .w3cGscEm').forEach(x => { x.textContent = em; });
+  return t;
+}
+
+function wst301WaitAuth(el, msg, skipLabel) {
+  el.innerHTML = `<div style="margin-top:8px;padding:10px;border:1px solid #e3b341;border-radius:8px">
+    <div style="font-size:12px;color:#e3b341;margin-bottom:8px">🔑 ${wst301Esc(msg)}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn btn-sm btn-primary" data-a="login" style="font-size:12px;background:#238636 !important;border-color:#2ea44f !important">🔑 Đăng nhập lại GSC rồi chạy tiếp</button>
+      <button class="btn btn-sm btn-outline" data-a="skip" style="font-size:12px">${wst301Esc(skipLabel || 'Bỏ qua bước 3')}</button>
+    </div><div data-n style="font-size:11px;color:#f85149;margin-top:6px"></div></div>`;
+  return new Promise(resolve => {
+    el.querySelector('[data-a=skip]').onclick = () => { el.innerHTML = ''; resolve(false); };
+    el.querySelector('[data-a=login]').onclick = async () => {
+      const t = await wst301Relogin();
+      if (t) { el.innerHTML = ''; resolve(true); }
+      else el.querySelector('[data-n]').textContent = 'Chưa đăng nhập được — thử lại';
+    };
+  });
+}
+
 async function wst301Gsc(c, st, cell) {
   const token = sessionStorage.getItem('gsc_access_token');
-  if (!token) throw new Error('Chưa đăng nhập Google GSC');
+  if (!token) throw wst301AuthErr('Chưa đăng nhập Google GSC');
   const siteUrl = 'https://' + c.dest + '/';
   const G = (u, o) => fetch('https://www.googleapis.com' + u, Object.assign({}, o || {}, { headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' } }));
   const ls = await G('/siteVerification/v1/webResource');
-  if (ls.status === 401 || ls.status === 403) { sessionStorage.removeItem('gsc_access_token'); throw new Error('Phiên Google GSC hết hạn / chưa cấp quyền xác minh — chạy lại để đăng nhập'); }
+  if (ls.status === 401 || ls.status === 403) { sessionStorage.removeItem('gsc_access_token'); throw wst301AuthErr('Phiên Google GSC hết hạn / chưa cấp quyền xác minh'); }
   const key = siteUrl.replace(/\/$/, '').toLowerCase();
   let verified = ls.ok && ((await ls.json()).items || []).some(i => String(i.site && i.site.identifier || '').replace(/\/$/, '').toLowerCase() === key);
   let where = '';
@@ -17125,6 +17184,7 @@ async function wst301Gsc(c, st, cell) {
   else {
     st('Đang lấy mã xác minh…');
     const tr = await G('/siteVerification/v1/token', { method: 'POST', body: JSON.stringify({ site: { type: 'SITE', identifier: siteUrl }, verificationMethod: 'META' }) });
+    if (tr.status === 401) { sessionStorage.removeItem('gsc_access_token'); throw wst301AuthErr(); }
     if (!tr.ok) throw new Error('Không lấy được mã xác minh từ Google (mã ' + tr.status + ')');
     const meta = (await tr.json()).token;
     const r = await nthAgentCall('nth-gscwp', { job: { url: c.auth.url, user: c.auth.user, pass: c.auth.pass, meta } }, t => st(t), 360000);
@@ -17134,6 +17194,7 @@ async function wst301Gsc(c, st, cell) {
       if (i) { st('Đã gắn mã vào ' + where + ' · Google chưa thấy mã, thử lại sau 20 giây…'); await new Promise(x => setTimeout(x, 20000)); }
       else st('Đã gắn mã vào ' + where + ' · đang xác minh…');
       const v = await G('/siteVerification/v1/webResource?verificationMethod=META', { method: 'POST', body: JSON.stringify({ site: { type: 'SITE', identifier: siteUrl } }) });
+      if (v.status === 401) { sessionStorage.removeItem('gsc_access_token'); throw wst301AuthErr('Phiên Google GSC hết hạn lúc xác minh (mã đã gắn vào ' + where + ')'); }
       verified = v.ok;
     }
     if (!verified) throw new Error('Đã gắn mã vào ' + where + ' nhưng Google chưa thấy mã (trang có thể đang bị cache) — xoá cache rồi chạy lại');
