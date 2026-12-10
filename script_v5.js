@@ -14612,20 +14612,30 @@ function wstSelectAddGscType(type) {
       
       let displayUrl = w.url || '';
       let targetWs = w;
+      let note = '', adminUrl = '';
       if (type === '301') {
-        const latest301 = wstLatest301(w)
-          || (websites.filter(x => x.is301 && x.sourceUrl && x.sourceUrl === w.brand).slice(-1)[0] || null);
-        if (latest301) {
+        const site = getWstSite(wsId);
+        const lid = site ? wst301LatestId(site, w) : null;
+        const c = lid != null ? wst301Ctx(lid, wsId) : null;
+        const latest301 = c ? null : (wstLatest301(w) || (websites.filter(x => x.is301 && x.sourceUrl && x.sourceUrl === w.brand).slice(-1)[0] || null));
+        if (c) {
+          displayUrl = c.dest;
+          targetWs = { url: c.dest, admin: '', account: c.auth.user, password: c.auth.pass };
+          adminUrl = c.auth.url;
+          note = '301 từ ' + (c.src || w.url) + ' · ' + (c.cmd.status || '');
+        } else if (latest301) {
           displayUrl = latest301.url;
           targetWs = latest301;
         } else {
-          displayUrl = `${w.url} (Không có 301)`;
+          displayUrl = wst301HostOnly(w.url);
+          note = 'Chưa có 301 → thêm GSC cho web gốc';
         }
       }
       
       const finalAdmin = targetWs.admin || w.admin || '';
       const finalAccount = targetWs.account || w.account || '';
       const finalPassword = targetWs.password || w.password || '';
+      if (!adminUrl) adminUrl = joinAdminUrl(targetWs.url, finalAdmin || 'wp-admin', true);
       
       const tr = document.createElement('tr');
       tr.style.cssText = 'border-bottom:1px solid var(--t-muted);';
@@ -14633,8 +14643,8 @@ function wstSelectAddGscType(type) {
         <td style="padding:10px 8px;font-size:12px;color:var(--t-fg2);max-width:200px;word-break:break-all">
           <div style="display:flex;align-items:center;gap:6px">
             <span style="font-weight:600">${displayUrl}</span>
-            ${finalAdmin ? `
-              <button onclick="wstGoToAdminAndCopy('${joinAdminUrl(targetWs.url, finalAdmin, true).replace(/'/g, "\\'")}', '${finalAccount.replace(/'/g, "\\'")}', '${finalPassword.replace(/'/g, "\\'")}')" 
+            ${finalAdmin || adminUrl ? `
+              <button onclick="wstGoToAdminAndCopy('${adminUrl.replace(/'/g, "\\'")}', '${finalAccount.replace(/'/g, "\\'")}', '${finalPassword.replace(/'/g, "\\'")}')" 
                       style="background:none;border:none;color:var(--t-accent);cursor:pointer;padding:2px;display:inline-flex;align-items:center;justify-content:center;border-radius:4px;transition:background 0.2s" 
                       onmouseover="this.style.background='rgba(56,139,253,0.15)'" 
                       onmouseout="this.style.background='none'" 
@@ -14642,7 +14652,7 @@ function wstSelectAddGscType(type) {
                 <svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" height="14" width="14" xmlns="http://www.w3.org/2000/svg"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
               </button>
             ` : ''}
-          </div>
+          </div>${note ? `<div style="font-size:10px;font-weight:400;color:var(--t-fg-muted);margin-top:2px">${escHtml(note)}</div>` : ''}
         </td>
         <td style="padding:10px 8px;width:55%">
           <div style="display:flex;align-items:center;background:var(--t-canvas);border:1px solid var(--t-border);border-radius:6px;padding:4px 8px;gap:8px">
@@ -14660,17 +14670,15 @@ function wstSelectAddGscType(type) {
                   onmouseout="this.style.background='#238636'">
             Xác minh
           </button>
-          ${targetWs !== w || type !== '301' ? `<button class="wstGscBot" onclick="wstGscAutoRow(this)" title="nthieu Agent tự đăng nhập quản trị, dán mã vào Rank Math (không có thì Flatsome → Header Scripts), lưu, rồi xác minh + nạp 4 sitemap" style="width:30px;height:28px;padding:0;border-radius:6px;border:1px solid #a371f7;background:rgba(137,87,229,.18);color:#fff;font-size:14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center">🤖</button>` : ''}
+          ${`<button class="wstGscBot" onclick="wstGscAutoRow(this)" title="nthieu Agent tự đăng nhập quản trị, dán mã vào Rank Math (không có thì Flatsome → Header Scripts), lưu, rồi xác minh + nạp 4 sitemap" style="width:30px;height:28px;padding:0;border-radius:6px;border:1px solid #a371f7;background:rgba(137,87,229,.18);color:#fff;font-size:14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center">🤖</button>`}
           </div>
         </td>
         <td style="padding:10px 8px;text-align:center;min-width:160px">
           <span style="color:var(--t-border2);font-size:11px">—</span>
         </td>
       `;
-      if (targetWs !== w || type !== '301') {
-        tr.dataset.gscDomain = displayUrl;
-        _wstGscAuth.set(tr, { url: joinAdminUrl(targetWs.url, finalAdmin || 'wp-admin', true), user: finalAccount, pass: finalPassword });
-      }
+      tr.dataset.gscDomain = displayUrl;
+      _wstGscAuth.set(tr, { url: adminUrl, user: finalAccount, pass: finalPassword });
       tbody.appendChild(tr);
     });
   }
@@ -14760,7 +14768,7 @@ async function wstGetGscHtmlCodesBulk() {
   for (const tr of rows) {
     const cols = tr.querySelectorAll('td');
     if (cols.length < 2) continue;
-    const domainText = cols[0].textContent.replace('(Không có 301)', '').trim();
+    const domainText = (tr.dataset.gscDomain || cols[0].textContent.replace('(Không có 301)', '')).trim();
     if (!domainText || domainText.includes(' ')) continue;
     
     const gscInput = cols[1].querySelector('input');
