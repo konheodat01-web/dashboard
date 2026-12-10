@@ -14652,17 +14652,24 @@ function wstSelectAddGscType(type) {
           </div>
         </td>
         <td style="padding:10px 8px;text-align:center">
+          <div style="display:inline-flex;align-items:center;gap:6px">
           <button onclick="wstVerifyIndividualGsc(this, '${displayUrl.replace(/'/g, "\\'")}')" 
                   style="background:#238636;border:1px solid #2ea44f;color:#fff;font-size:11px;font-weight:600;padding:6px 16px;border-radius:6px;cursor:pointer;white-space:nowrap;transition:all 0.2s;display:inline-flex;align-items:center"
                   onmouseover="this.style.background='#2ea44f'"
                   onmouseout="this.style.background='#238636'">
             Xác minh
           </button>
+          ${targetWs !== w || type !== '301' ? `<button class="wstGscBot" onclick="wstGscAutoRow(this)" title="nthieu Agent tự đăng nhập quản trị, dán mã vào Rank Math (không có thì Flatsome → Header Scripts), lưu, rồi xác minh + nạp 4 sitemap" style="width:30px;height:28px;padding:0;border-radius:6px;border:1px solid #a371f7;background:rgba(137,87,229,.18);color:#fff;font-size:14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center">🤖</button>` : ''}
+          </div>
         </td>
         <td style="padding:10px 8px;text-align:center;min-width:160px">
           <span style="color:var(--t-border2);font-size:11px">—</span>
         </td>
       `;
+      if (targetWs !== w || type !== '301') {
+        tr.dataset.gscDomain = displayUrl;
+        _wstGscAuth.set(tr, { url: joinAdminUrl(targetWs.url, finalAdmin || 'wp-admin', true), user: finalAccount, pass: finalPassword });
+      }
       tbody.appendChild(tr);
     });
   }
@@ -14874,23 +14881,37 @@ function wstCopyGscCode(btn) {
   }, 1500);
 }
 
-function ggamcAutoLogin(url, user, pass) {
-  if (!document.documentElement.dataset.ggamc) return Promise.resolve(false);
+function nthAgentVer() { return document.documentElement.dataset.nthAgent || ''; }
+
+function nthVerGte(v, need) {
+  const a = String(v).split('.').map(Number), b = need.split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0);
+  return true;
+}
+
+function nthAgentCall(type, payload, onProg, capMs) {
   return new Promise(resolve => {
-    const id = 'al' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const id = type + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     let late = null;
     const done = v => { window.removeEventListener('message', h); clearTimeout(late); clearTimeout(cap); resolve(v); };
     const h = e => {
-      if (e.source !== window || !e.data || e.data.source !== 'ggamc' || e.data.type !== 'autologin-ack' || e.data.id !== id) return;
-      if (e.data.ok) return done(true);
-      if (e.data.dead) { if (!late) late = setTimeout(() => done(false), 6000); return; }
+      const d = e.data;
+      if (e.source !== window || !d || d.source !== 'nth-agent' || d.id !== id) return;
+      if (d.type === 'prog') { if (onProg) onProg(d.text || ''); return; }
+      if (d.type !== 'ack') return;
+      if (d.ok) return done(d);
       clearTimeout(late);
-      late = setTimeout(() => done(false), 4000);
+      late = setTimeout(() => done(d), d.dead ? 6000 : 4000);
     };
-    const cap = setTimeout(() => done(false), 8000);
+    const cap = setTimeout(() => done({ ok: false, error: 'Tiện ích không phản hồi' }), capMs);
     window.addEventListener('message', h);
-    window.postMessage({ source: 'nthieu-dash', type: 'autologin', id, url, user, pass }, location.origin);
+    window.postMessage(Object.assign({ source: 'nthieu-dash', type, id }, payload), location.origin);
   });
+}
+
+function nthAutoLogin(url, user, pass) {
+  if (!nthVerGte(nthAgentVer() || '0', '0.5.0')) return Promise.resolve(false);
+  return nthAgentCall('nth-autologin', { url, user, pass }, null, 8000).then(d => !!d.ok);
 }
 
 function wstAdminTargetOf(w) {
@@ -14927,7 +14948,7 @@ function wstGoToAdminAndCopy(url, user, pass) {
     await new Promise(r => setTimeout(r, 400));
     try { await navigator.clipboard.writeText(user); } catch (e) { console.error(e); }
   })() : Promise.resolve();
-  const viaExt = user && pass ? copied.then(() => ggamcAutoLogin(url, user, pass)) : Promise.resolve(false);
+  const viaExt = user && pass ? copied.then(() => nthAutoLogin(url, user, pass)) : Promise.resolve(false);
   if (user && pass) {
     // 1. Tạo hoặc hiển thị overlay tiến độ vòng tròn
     let loader = document.getElementById('wstTakeoffLoader');
@@ -14976,8 +14997,10 @@ function wstGoToAdminAndCopy(url, user, pass) {
           setTimeout(() => {
             loader.style.display = 'none';
           }, 150);
-          if (!ok && document.documentElement.dataset.ggamc) toast('⚠️ Tiện ích GG AI Mode Capture không nhận lệnh tự đăng nhập (thường do vừa Reload tiện ích) — tải lại trang Dashboard (F5) rồi bấm lại. Đã copy User & Pass (Win + V) và mở Admin.', '#e67e22', 7000);
-          else toast(ok ? '✓ Đã copy User & Pass · tiện ích đang tự đăng nhập' : '✓ Đã copy riêng User & Pass (Win + V) và mở Admin!', '#27ae60', 2200);
+          const av = nthAgentVer();
+          if (!ok && av && nthVerGte(av, '0.5.0')) toast('⚠️ nthieu Agent không nhận lệnh tự đăng nhập (thường do vừa Reload tiện ích) — tải lại trang Dashboard (F5) rồi bấm lại. Đã copy User & Pass và mở Admin.', '#e67e22', 5000);
+          else if (!ok && av) toast('✓ Đã copy User & Pass và mở Admin · cập nhật nthieu Agent lên 0.5.0+ để tự đăng nhập', '#e67e22', 3500);
+          else toast(ok ? '✓ Đã copy User & Pass · nthieu Agent đang tự đăng nhập' : '✓ Đã copy riêng User & Pass (Win + V) và mở Admin!', '#27ae60', 2200);
         });
       }, 400);
     } catch (e) {
@@ -14993,6 +15016,91 @@ function wstGoToAdminAndCopy(url, user, pass) {
     }
     window.open(url, '_blank');
   }
+}
+
+const _wstGscAuth = new WeakMap();
+let _wstGscChain = Promise.resolve();
+
+function wstGscAgentOk() {
+  const v = nthAgentVer();
+  if (!v) { toast('Cần cài tiện ích nthieu Agent trên trình duyệt này để tự gắn mã', '#e74c3c', 3500); return false; }
+  if (!nthVerGte(v, '0.5.0')) { toast(`nthieu Agent ${v} đã cũ — cập nhật lên 0.5.0+, Reload tiện ích rồi F5 Dashboard`, '#e74c3c', 4500); return false; }
+  return true;
+}
+
+function wstGscMeta(tr) {
+  const i = tr.querySelectorAll('td')[1]?.querySelector('input');
+  const v = i ? i.value.trim() : '';
+  return /^<meta\b/i.test(v) ? v : '';
+}
+
+function wstGscRowDone(tr) {
+  const b = tr.querySelectorAll('td')[2]?.querySelector('button');
+  return !!b && /Thành công/.test(b.textContent);
+}
+
+function wstGscRowSt(tr, html, color) {
+  const c = tr.querySelectorAll('td')[3];
+  if (c) c.innerHTML = `<div style="font-size:11px;line-height:1.45;text-align:left;color:${color || 'var(--t-fg-muted)'}">${html}</div>`;
+}
+
+function wstGscBotSt(tr, st) {
+  const b = tr.querySelector('.wstGscBot');
+  if (!b) return;
+  b.disabled = st !== 'idle';
+  b.style.opacity = st === 'idle' ? '' : '.45';
+  b.style.cursor = st === 'idle' ? 'pointer' : 'default';
+  b.textContent = st === 'wait' ? '🕒' : st === 'run' ? '⏳' : '🤖';
+}
+
+function wstGscAutoRow(btn) {
+  const tr = btn.closest('tr');
+  if (!tr || tr.dataset.gscAuto || !_wstGscAuth.has(tr)) return;
+  wstGscEnq([tr]);
+}
+
+function wstGscAutoAll() {
+  const trs = [...document.querySelectorAll('#wstAddGscFormTableBody tr')].filter(tr => _wstGscAuth.has(tr) && !tr.dataset.gscAuto && !wstGscRowDone(tr));
+  if (!trs.length) { toast('Không còn dòng nào cần gắn mã', '#e67e22', 2200); return; }
+  wstGscEnq(trs);
+}
+
+async function wstGscEnq(trs) {
+  if (!wstGscAgentOk()) return;
+  const token = sessionStorage.getItem('gsc_access_token') || await wstGetGscTokenForVerification();
+  if (!token) { toast('❌ Vui lòng đăng nhập Google GSC trước!', '#e74c3c', 2500); return; }
+  trs.forEach(tr => { tr.dataset.gscAuto = 'wait'; wstGscBotSt(tr, 'wait'); wstGscRowSt(tr, '🕒 Chờ nthieu Agent…'); });
+  if (trs.some(tr => !wstGscMeta(tr) && !wstGscRowDone(tr))) await wstGetGscHtmlCodesBulk();
+  trs.forEach(tr => { _wstGscChain = _wstGscChain.then(() => wstGscRunRow(tr)).catch(e => console.error('[GSC auto]', e)); });
+}
+
+async function wstGscRunRow(tr) {
+  const fin = (html, color) => { delete tr.dataset.gscAuto; wstGscBotSt(tr, wstGscRowDone(tr) ? 'done' : 'idle'); if (html) wstGscRowSt(tr, html, color); };
+  if (!tr.isConnected) return;
+  if (wstGscRowDone(tr)) return fin('');
+  const meta = wstGscMeta(tr);
+  if (!meta) return fin('❌ Chưa lấy được mã xác minh', '#f85149');
+  const a = _wstGscAuth.get(tr) || {};
+  if (!a.user || !a.pass) return fin('❌ Website chưa lưu tài khoản / mật khẩu quản trị', '#f85149');
+  const domain = tr.dataset.gscDomain;
+  tr.dataset.gscAuto = 'run';
+  wstGscBotSt(tr, 'run');
+  wstGscRowSt(tr, '⏳ nthieu Agent đang chạy…');
+  const r = await nthAgentCall('nth-gscwp', { job: { url: a.url, user: a.user, pass: a.pass, meta } }, t => wstGscRowSt(tr, '⏳ ' + escHtml(t)), 360000);
+  const res = r.res || {};
+  if (!r.ok) return fin('❌ ' + escHtml(res.error || r.error || 'Tiện ích không phản hồi'), '#f85149');
+  const where = res.via === 'rankmath' ? 'Rank Math' : 'Flatsome → Header Scripts';
+  const got = `✓ Đã gắn mã vào ${where}${res.same ? ' (đã có sẵn)' : res.replaced ? ' (thay mã cũ)' : ''}`;
+  wstGscRowSt(tr, got + ' · đang xác minh…');
+  const vb = tr.querySelectorAll('td')[2].querySelector('button');
+  await wstVerifyIndividualGsc(vb, domain);
+  if (!wstGscRowDone(tr) && tr.isConnected) {
+    wstGscRowSt(tr, got + ' · Google chưa thấy mã, thử lại sau 20 giây…');
+    await new Promise(r2 => setTimeout(r2, 20000));
+    if (tr.isConnected && !wstGscRowDone(tr)) await wstVerifyIndividualGsc(vb, domain);
+  }
+  if (wstGscRowDone(tr)) return fin('');
+  fin(got + ' · nhưng Google chưa thấy mã (trang có thể đang bị cache) — xoá cache rồi bấm Thử lại', '#e3b341');
 }
 
 async function wstVerifyIndividualGsc(btn, domain) {
