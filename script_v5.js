@@ -5076,7 +5076,7 @@ function renderWsTrack(){
       ${(_wstMode === 'budget' || _wstMode === 'ga4') ? '' : `<td style="padding:8px 10px;font-size:11px;">
         <div style="display:flex;align-items:center;gap:4px">
           <input type="text" placeholder="${w.brand||'Nhập từ khóa...'}" value="${site?.mainKeyword || w.brand || ''}" onchange="wstSaveKeyword(${w.id}, this.value)" style="width:100px;font-size:11px;padding:2px 4px;height:24px">
-          <button onclick="var btn=this;btn.innerHTML='⏳'; wstFetchRank(${w.id}).then(r=>{btn.innerHTML='↺'; renderWsTrack(); if(r.error)toast(r.error,'#e74c3c'); else toast('Xong!','#27ae60')})" style="background:none;border:1px solid var(--gray-border);border-radius:4px;cursor:pointer;padding:2px 4px;font-size:10px" title="Kiểm tra rank ngay">↺</button>
+          <button id="wstRk_${w.id}" onclick="wstQueueRank(${w.id})" style="background:none;border:1px solid var(--gray-border);border-radius:4px;cursor:pointer;padding:2px 4px;font-size:10px" title="Kiểm tra rank ngay">↺</button>
         </div>
       </td>`}
       ${wstRender301Cell(w, site)}
@@ -5182,6 +5182,7 @@ function renderWsTrack(){
     </tr>`;
   }).join('');
 
+  wstQPaint();
   if (_wstMode === 'ga4' && window.G4) G4.afterRender();
   // Render bulk bar
   wstRenderBulkBar();
@@ -14464,9 +14465,12 @@ async function wstCheckIndexStatusSerper(wsId) {
     renderWsTrack();
     return;
   }
+  if (wstQHas('idxs', wsId)) { toast('Web này đã nằm trong hàng đợi check', '#e67e22'); return; }
   if (!confirm('Check index ' + wstCurrentUrl(w) + ' bằng Serper (tốn 1 credit, còn ' + wtSerperCredits + ')?')) return;
-  const td = document.getElementById(`idxs_td_${wsId}`);
-  if (td) td.innerHTML = '⏳';
+  wstQAdd('idxs', wsId, 'Index Serper ' + wstCurrentUrl(w), () => wstRunIndexSerper(wsId));
+}
+
+async function wstRunIndexSerper(wsId) {
   const r = await wstDomainIndexSerper(wsId);
   if (r && !r.error) saveWsTrack(wsId);
   renderWsTrack();
@@ -14480,18 +14484,88 @@ async function wstCheckIndexStatusExt(wsId) {
   if (!w || !site) return;
   if (wstIsCMB(w)) { toast('Site CMB (đang cấu hình bot) — không check index', '#8250df'); return; }
   if (!window.NTH) { toast('Chưa tải được 🤖 Tiện ích', '#e74c3c'); return; }
+  if (wstQHas('idxe', wsId)) { toast('Web này đã nằm trong hàng đợi check', '#e67e22'); return; }
+  wstQAdd('idxe', wsId, 'Index tiện ích ' + wstCurrentUrl(w), () => wstRunIndexExt(wsId));
+}
+
+async function wstRunIndexExt(wsId) {
   let list = [];
   try { list = await NTH.workers(true); } catch (e) {}
   const me = NTH.mine();
   const m = list.find(x => x.wid === me && x.online) || list.find(x => x.online);
   if (!m) { toast('Chưa có máy nào chạy tiện ích online — bấm 🤖 Tiện ích để kết nối', '#e74c3c'); return; }
-  const td = document.getElementById(`idxe_td_${wsId}`);
-  if (td) td.innerHTML = '⏳';
   const r = await wstDomainIndexSerper(wsId, { src: { mode: 'ext', wid: m.wid, label: m.label }, onProg: (t) => { const c = document.getElementById(`idxe_td_${wsId}`); if (c) { c.innerHTML = '⏳'; c.title = t; } } });
   if (r && !r.error) saveWsTrack(wsId);
   renderWsTrack();
   if (!r || r.error) toast('Lỗi khi check index bằng tiện ích (máy ' + m.label + ')' + (r && r.error ? ': ' + r.error : ''), '#e74c3c');
   else toast(`✓ Check Index ${r.domain} (tiện ích · ${m.label}): ${r.indexed ? 'Đã Index' : 'Chưa Index' + (r.others ? ` (Google có ${r.others} trang khác nhưng không có đúng URL này)` : '')}`, '#27ae60');
+}
+
+function wstQueueRank(wsId) {
+  const w = websites.find(x => x.id === wsId);
+  if (!w) return;
+  if (wstQHas('rank', wsId)) { toast('Web này đã nằm trong hàng đợi check', '#e67e22'); return; }
+  wstQAdd('rank', wsId, 'Rank ' + wstCurrentUrl(w), async () => {
+    const r = await wstFetchRank(wsId);
+    renderWsTrack();
+    if (r.error) toast(r.error, '#e74c3c'); else toast('✓ Rank ' + wstCurrentUrl(w) + ': xong', '#27ae60');
+  });
+}
+
+const _wstQ = { list: [], cur: null };
+const WST_Q_EL = { rank: 'wstRk_', idxs: 'idxs_td_', idxe: 'idxe_td_' };
+
+function wstQHas(kind, wsId) {
+  const k = kind + ':' + wsId;
+  return (_wstQ.cur && _wstQ.cur.k === k) || _wstQ.list.some(x => x.k === k);
+}
+
+function wstQAdd(kind, wsId, label, run) {
+  _wstQ.list.push({ k: kind + ':' + wsId, kind, wsId, label, run });
+  if (_wstQ.cur) toast('🕒 Đã xếp hàng #' + _wstQ.list.length + ': ' + label, '#2980b9');
+  wstQPaint();
+  wstQPump();
+}
+
+async function wstQPump() {
+  if (_wstQ.cur) return;
+  const it = _wstQ.list.shift();
+  if (!it) { wstQPaint(); return; }
+  _wstQ.cur = it;
+  wstQPaint();
+  try { await it.run(); } catch (e) { toast('Lỗi ' + it.label + ': ' + (e && e.message || e), '#e74c3c'); }
+  _wstQ.cur = null;
+  renderWsTrack();
+  wstQPump();
+}
+
+function wstQPaint() {
+  const items = (_wstQ.cur ? [_wstQ.cur] : []).concat(_wstQ.list);
+  items.forEach((it, i) => {
+    const el = document.getElementById(WST_Q_EL[it.kind] + it.wsId);
+    if (!el) return;
+    if (i === 0 && _wstQ.cur) { if (el.innerHTML !== '⏳') el.innerHTML = '⏳'; if (!el.dataset.qrun) { el.title = 'Đang check…'; el.dataset.qrun = '1'; } }
+    else { el.innerHTML = '🕒'; el.title = 'Đang chờ trong hàng đợi (#' + i + ')'; }
+  });
+  let box = document.getElementById('wstQBox');
+  if (!items.length) { if (box) box.remove(); return; }
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'wstQBox';
+    box.style.cssText = 'position:fixed;left:18px;bottom:18px;z-index:9998;background:var(--t-subtle);border:1px solid var(--t-border);border-radius:10px;padding:10px 12px;max-width:340px;box-shadow:0 8px 28px rgba(0,0,0,.4);color:var(--t-fg2);font-size:12px;line-height:1.5';
+    document.body.appendChild(box);
+  }
+  const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  box.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:4px"><b>🧾 Hàng đợi check</b>'
+    + (_wstQ.list.length ? '<button type="button" onclick="wstQClear()" style="background:none;border:1px solid var(--t-border);color:var(--t-fg-muted);border-radius:5px;padding:1px 7px;cursor:pointer;font-size:11px">Bỏ chờ</button>' : '') + '</div>'
+    + (_wstQ.cur ? '<div>⏳ ' + esc(_wstQ.cur.label) + '</div>' : '')
+    + _wstQ.list.slice(0, 6).map((x, i) => '<div style="color:var(--t-fg-muted)">🕒 ' + (i + 1) + '. ' + esc(x.label) + '</div>').join('')
+    + (_wstQ.list.length > 6 ? '<div style="color:var(--t-fg-muted)">… còn ' + (_wstQ.list.length - 6) + ' việc</div>' : '');
+}
+
+function wstQClear() {
+  _wstQ.list = [];
+  renderWsTrack();
 }
 
 // Bổ sung các lệnh đồng bộ khi gọi Add/Remove từ Dashboard
