@@ -4444,6 +4444,7 @@ function wstRenderBulkBar(){
         <option value="create">Tạo lệnh 301 hàng loạt</option>
         <option value="complete">Hoàn thành lệnh 301 hàng loạt</option>
         <option value="cancel">Hủy lệnh 301 hàng loạt</option>
+        <option value="check">🔍 Check lệnh 301 hàng loạt</option>
       </select>
       <button onclick="wstExecuteBulk301()" class="btn btn-sm btn-outline" style="font-size:11px;color:#10b981;border-color:#10b981">Thực hiện 301</button>
     </div>
@@ -16676,6 +16677,7 @@ function wstRenderRedirect301Table() {
   }
 
   const srcMap = wst301SourceMap(site, w);
+  const latestId = String(wst301LatestId(site, w));
   const pend = {};
   (site.redirectCommands || []).forEach(c => { if (c.status === 'Đang 301') (c.rm || []).forEach(r => { pend[wst301Key(r.h)] = true; }); });
   const siteUrlGoc = (w.url || '—') + (window.BUD ? BUD.icon(w.id) : '') + (pend[wst301Key(w.url)] ? '<div style="font-size:10px;color:#f2a154;margin-top:2px" title="Hoàn thành lệnh thì web 301 kế tiếp còn trong chuỗi thành web gốc mới">Đang gỡ lệnh (web gốc)</div>' : '');
@@ -16699,13 +16701,13 @@ function wstRenderRedirect301Table() {
           (goingOff ? 'Đang gỡ lệnh' : cmd.status) +
         '</span>' +
         (rmNames && isRunning ? '<div style="font-size:10px;color:#f2a154;margin-top:3px">Đang gỡ lệnh: ' + rmNames + '</div>' : '') +
-        (cmd.chk && isRunning ? '<div style="font-size:10px;margin-top:3px;cursor:help;color:' + (cmd.chk.ok ? '#3fb950' : '#f85149') + '" title="' + wst301Esc(cmd.chk.msg || '') + '">Check ' + (cmd.chk.ok ? '✓' : '✗') + ' ' + wst301ChkTime(cmd.chk.at) + '</div>' : '') +
+        ((ck => ck && String(cmd.id) === latestId ? '<div style="font-size:10px;margin-top:3px;cursor:help;color:' + (ck.ok ? '#3fb950' : '#f85149') + '" title="' + wst301Esc(ck.msg || '') + '">Check ' + (ck.ok ? '✓' : '✗') + ' ' + wst301ChkTime(ck.at) + '</div>' : '')(wst301ChkOf(site, cmd))) +
       '</td>' +
       '<td style="padding:10px;text-align:center;white-space:nowrap;">' +
         wst301Ic('wst301-view', 'rgba(31,111,235,0.15)', 'var(--t-accent)', 'rgba(31,111,235,0.45)', 'Xem lệnh — xem lại mẫu 301 của lệnh này (copy được)', 'wst301ViewCmd', cmd.id, '👁') +
+        (String(cmd.id) === latestId ? wst301Ic('wst301-chk', 'rgba(137,87,229,0.18)', '#a371f7', 'rgba(163,113,247,0.55)', 'Check — nthieu Agent kiểm src đã 301 đúng đích chưa (time out / 404); tuỳ chọn sửa tiêu đề + H1 + Rank Math trang chủ và thêm GSC cho đích. Chỉ lệnh gần nhất mới check được', 'wst301OpenCheck', cmd.id, '🔍') : '') +
         (cmd.derived ? '<span style="color:var(--t-fg-muted);display:inline-block;width:26px" title="Web 301 thêm ở Link quan trọng — sửa/xoá ở đó">—</span>' :
-        (isRunning ? wst301Ic('wst301-chk', 'rgba(137,87,229,0.18)', '#a371f7', 'rgba(163,113,247,0.55)', 'Check — nthieu Agent kiểm src đã 301 đúng đích chưa (time out / 404); tuỳ chọn sửa tiêu đề + H1 + Rank Math trang chủ và thêm GSC cho đích', 'wst301OpenCheck', cmd.id, '🔍') +
-          wst301Ic('wst301-ok', 'rgba(35,134,54,0.18)', '#3fb950', 'rgba(46,164,79,0.55)', 'Hoàn thành — 301 chạy được, ghi domain đích vào chuỗi 301 của web', 'wstCompleteRedirect301', cmd.id, '✔') +
+        (isRunning ? wst301Ic('wst301-ok', 'rgba(35,134,54,0.18)', '#3fb950', 'rgba(46,164,79,0.55)', 'Hoàn thành — 301 chạy được, ghi domain đích vào chuỗi 301 của web', 'wstCompleteRedirect301', cmd.id, '✔') +
           wst301Ic('wst301-fail', 'rgba(242,161,84,0.15)', '#f2a154', 'rgba(242,161,84,0.5)', cmd.type === 'merge' ? 'Fail — gộp không thành công: nhập lý do, rút lệnh gộp (không đụng Kho domain, site đích giữ nguyên)' : 'Fail — 301 không thành công: nhập lý do, domain đích về Kho domain (nhãn 301 Fail), không ghi vào chuỗi 301', cmd.type === 'merge' ? 'wst301MergeFail' : 'wstFailRedirect301', cmd.id, '⛔') : '') +
         wst301Ic('wst301-del', 'rgba(248,81,73,0.15)', 'var(--t-danger)', 'rgba(248,81,73,0.4)', 'Hủy lệnh — rút lệnh này khỏi chuỗi 301 (có ghi Lịch sử)', 'wstCancelRedirect301', cmd.id, '🗑')) +
       '</td>' +
@@ -16750,12 +16752,32 @@ function wst301Rename(text, oldL, newL, brand) {
   return { v: t, how: 'none' };
 }
 
-function wst301Ctx(cmdId) {
-  const siteId = _wst301ActiveSiteId;
+function wst301LatestId(site, w) {
+  const run = ((site && site.redirectCommands) || []).find(c => c.status === 'Đang 301');
+  if (run) return run.id;
+  const items = wst301Items(site, w);
+  return items.length ? items[items.length - 1].id : null;
+}
+
+function wst301ChkOf(site, cmd) {
+  if (!site || !cmd) return null;
+  return cmd.derived ? ((site.chk301 || {})[cmd.id] || null) : (cmd.chk || null);
+}
+
+function wst301SaveChk(c, chk) {
+  if (c.cmd.derived) { c.site.chk301 = c.site.chk301 || {}; c.site.chk301[c.cmd.id] = chk; }
+  else { const cmd = (c.site.redirectCommands || []).find(x => String(x.id) === String(c.cmd.id)); if (cmd) cmd.chk = chk; }
+  saveWsTrack(c.siteId);
+}
+
+function wst301Ctx(cmdId, siteId) {
+  if (siteId == null) siteId = _wst301ActiveSiteId;
   const site = getWstSite(siteId);
   const w = websites.find(x => x.id === siteId);
-  const cmd = site && (site.redirectCommands || []).find(c => String(c.id) === String(cmdId));
-  if (!site || !w || !cmd) return null;
+  if (!site || !w) return null;
+  if (String(wst301LatestId(site, w)) !== String(cmdId)) return null;
+  const cmd = wst301Items(site, w).find(c => String(c.id) === String(cmdId));
+  if (!cmd || !cmd.destUrl) return null;
   const src = wst301HostOnly(wst301SrcOf(w, cmd, wst301SourceMap(site, w)));
   const dest = wst301HostOnly(cmd.destUrl);
   const own = websites.find(x => x && x.url && x.account && x.password && wst301HostOnly(x.url) === dest);
@@ -16787,12 +16809,13 @@ function wst301CloseCheck() { const ov = document.getElementById('wst301ChkOv');
 
 function wst301OpenCheck(cmdId) {
   const c = wst301Ctx(cmdId);
-  if (!c) { toast('Không tìm thấy lệnh 301', '#e74c3c'); return; }
+  if (!c) { toast('Chỉ check được lệnh 301 gần nhất', '#e74c3c'); return; }
   if (!wst301AgentOk()) return;
   const ov = wst301ChkEl();
   const box = document.getElementById('wst301ChkBox');
   const busy = Object.keys(_wst301Chk)[0];
-  if (busy) { ov.style.display = 'flex'; if (busy !== String(cmdId)) toast('Đang chạy check một lệnh khác — chờ xong rồi check tiếp', '#e67e22', 3000); return; }
+  if (busy) { ov.style.display = 'flex'; if (busy !== String(cmdId)) toast('Đang chạy check khác — chờ xong rồi check tiếp', '#e67e22', 3000); return; }
+  box.style.width = '760px';
   if (!c.src) { toast('Lệnh này chưa xác định được domain src', '#e74c3c'); return; }
   const E = wst301Esc;
   box.innerHTML = `
@@ -16813,7 +16836,7 @@ function wst301OpenCheck(cmdId) {
     </div>
     <div style="padding:12px 18px;border-top:1px solid var(--t-border);display:flex;justify-content:flex-end;gap:8px" id="w3cFoot">
       <button class="btn btn-outline" onclick="wst301CloseCheck()">Đóng</button>
-      <button class="btn btn-primary" id="w3cGo" style="background:#8957e5 !important;border-color:#a371f7 !important" onclick="wst301StartCheck('${E(String(cmdId))}')">🔍 Bắt đầu check</button>
+      <button class="btn btn-primary" id="w3cGo" style="background:#8957e5 !important;border-color:#a371f7 !important" onclick="wst301StartCheck('${E(String(cmdId))}', ${c.siteId})">🔍 Bắt đầu check</button>
     </div>`;
   ov.style.display = 'flex';
 }
@@ -16822,8 +16845,8 @@ function wst301StepRow(n, title) {
   return `<div style="display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border:1px solid var(--t-border);border-radius:8px;background:var(--t-canvas)"><span id="w3cI${n}" style="width:20px;text-align:center">🕒</span><div style="flex:1;min-width:0"><div style="font-weight:600">${title}</div><div id="w3cM${n}" style="font-size:12px;color:var(--t-fg-muted);word-break:break-word;margin-top:2px">Chờ…</div><div id="w3cX${n}"></div></div></div>`;
 }
 
-async function wst301StartCheck(cmdId) {
-  const c = wst301Ctx(cmdId);
+async function wst301StartCheck(cmdId, siteId) {
+  const c = wst301Ctx(cmdId, siteId);
   if (!c || Object.keys(_wst301Chk).length) return;
   const box = document.getElementById('wst301ChkBox');
   const opts = { home: !!document.getElementById('w3cHome')?.checked && !c.merge, gsc: !!document.getElementById('w3cGsc')?.checked };
@@ -16854,7 +16877,7 @@ async function wst301StartCheck(cmdId) {
     } else {
       if (!opts.home) st(2, '⏭', c.merge ? 'Bỏ qua — lệnh gộp site' : 'Không chọn');
       else {
-        try { sum.push(await wst301DoHome(c, run, (ic, m, col) => st(2, ic, m, col))); }
+        try { sum.push(await wst301DoHome(c, box, (ic, m, col) => st(2, ic, m, col))); }
         catch (e) { st(2, '❌', escHtml(e.message), '#f85149'); sum.push('Bước 2 ✗ ' + e.message); }
       }
       if (!opts.gsc) st(3, '⏭', 'Không chọn');
@@ -16868,8 +16891,7 @@ async function wst301StartCheck(cmdId) {
       }
     }
   } finally {
-    const cmd = (c.site.redirectCommands || []).find(x => String(x.id) === String(cmdId));
-    if (cmd) { cmd.chk = { at: Date.now(), ok: ok1, msg: sum.join(' · ').slice(0, 600) }; saveWsTrack(c.siteId); }
+    wst301SaveChk(c, { at: Date.now(), ok: ok1, msg: sum.join(' · ').slice(0, 600) });
     delete _wst301Chk[cmdId];
     if (_wst301ActiveSiteId === c.siteId) wstRenderRedirect301Table();
     const foot = q('w3cFoot');
@@ -16884,7 +16906,7 @@ function wst301H1(content) {
   return { inner: m[1], start, end: start + m[1].length };
 }
 
-async function wst301DoHome(c, run, st) {
+async function wst301HomeRead(c, st) {
   const oldL = wst301Label(c.src), newL = wst301Label(c.dest);
   st('⏳', 'nthieu Agent đăng nhập ' + escHtml(c.dest) + '…');
   const r = await nthAgentCall('nth-wpjob', { kind: 'homeRead', job: { url: c.auth.url, user: c.auth.user, pass: c.auth.pass } }, t => st('⏳', escHtml(t)), 300000);
@@ -16903,14 +16925,13 @@ async function wst301DoHome(c, run, st) {
     const x = wst301Rename(f.cur, oldL, newL, c.brand);
     f.how = x.how; f.next = x.v;
   });
-  const need = F.some(f => f.how === 'insert' || f.how === 'none');
-  if (need) {
-    st('✋', `Không thấy "${escHtml(oldL)}" ở một số ô — duyệt Trước → Sau rồi bấm Lưu`, '#e3b341');
-    const res = await wst301Approve(run, F, oldL, newL);
-    if (!res) { st('⏭', 'Đã bỏ qua bước 2 (không lưu gì)'); return 'Bước 2 bỏ qua'; }
-  }
+  return { h, h1, F, oldL, newL };
+}
+
+async function wst301HomeSave(c, H, st) {
+  const { h, h1, F, newL } = H;
   const ch = F.filter(f => f.how !== 'skip' && f.next != null && f.next !== f.cur);
-  if (!ch.length) { st('✅', `Trang chủ đã có "${escHtml(newL)}" — không cần sửa`, '#3fb950'); return 'Bước 2 không cần sửa'; }
+  if (!ch.length) { st('✅', `Trang chủ không cần sửa (đã có "${escHtml(newL)}" hoặc giữ nguyên)`, '#3fb950'); return 'Bước 2 không cần sửa'; }
   const data = {};
   const g = k => ch.find(f => f.k === k);
   if (g('title')) { data.title = g('title').next; data.expTitle = h.title; }
@@ -16928,30 +16949,153 @@ async function wst301DoHome(c, run, st) {
   return 'Bước 2 ' + (bad.length ? '⚠️ đọc lại không khớp' : '✓ sửa ' + ch.map(f => f.label).join(', '));
 }
 
-function wst301Approve(run, F, oldL, newL) {
-  const box = run.box;
-  const el = box.querySelector('#w3cAppr');
+async function wst301DoHome(c, box, st) {
+  const H = await wst301HomeRead(c, st);
+  if (H.F.some(f => f.how === 'insert' || f.how === 'none')) {
+    st('✋', `Không thấy "${escHtml(H.oldL)}" ở một số ô — duyệt Trước → Sau rồi bấm Lưu`, '#e3b341');
+    const yes = await wst301ApproveMany(box.querySelector('#w3cAppr'), [{ F: H.F, oldL: H.oldL, newL: H.newL }], false);
+    if (!yes) { st('⏭', 'Đã bỏ qua bước 2 (không lưu gì)'); return 'Bước 2 bỏ qua'; }
+  }
+  return wst301HomeSave(c, H, st);
+}
+
+function wst301ApproveMany(el, groups, many) {
   const E = escHtml;
-  const tag = { replace: ['Thay ' + oldL + ' → ' + newL, '#3fb950'], insert: ['Đề xuất chèn sau brand', '#e3b341'], none: ['Không thấy brand — sửa tay', '#f85149'], same: ['Đã có ' + newL, 'var(--t-fg-muted)'] };
-  el.innerHTML = `<div style="margin-top:12px;border:1px solid #e3b341;border-radius:8px;padding:10px">
-    <div style="font-weight:700;margin-bottom:8px">Duyệt Trước → Sau (sửa ô Sau nếu cần)</div>
-    ${F.map((f, i) => `<div style="display:grid;grid-template-columns:150px 1fr;gap:6px 10px;padding:6px 0;border-top:1px solid var(--t-border)">
-      <div style="font-size:12px;font-weight:600">${E(f.label)}${f.how !== 'skip' ? `<div style="font-size:10px;font-weight:400;color:${tag[f.how][1]}">${E(tag[f.how][0])}</div>` : ''}</div>
+  const tagOf = (f, g) => ({ replace: ['Thay ' + g.oldL + ' → ' + g.newL, '#3fb950'], insert: ['Đề xuất chèn sau brand', '#e3b341'], none: ['Không thấy domain src / brand — sửa tay', '#f85149'], same: ['Đã có ' + g.newL, 'var(--t-fg-muted)'] })[f.how];
+  const row = (f, gi, i, g) => `<div style="display:grid;grid-template-columns:150px 1fr;gap:6px 10px;padding:6px 0;border-top:1px solid var(--t-border)">
+      <div style="font-size:12px;font-weight:600">${E(f.label)}${f.how !== 'skip' ? `<div style="font-size:10px;font-weight:400;color:${tagOf(f, g)[1]}">${E(tagOf(f, g)[0])}</div>` : ''}</div>
       ${f.how === 'skip' ? `<div style="font-size:12px;color:var(--t-fg-muted)">${E(f.miss || 'Bỏ qua')}</div>` : `<div style="display:flex;flex-direction:column;gap:4px">
         <div style="font-size:12px;color:var(--t-fg-muted);word-break:break-word">${E(f.cur)}</div>
-        <textarea data-i="${i}" rows="2" style="width:100%;box-sizing:border-box;background:var(--t-canvas);color:var(--t-fg);border:1px solid var(--t-border);border-radius:6px;padding:6px;font-size:12px;resize:vertical">${E(f.next)}</textarea></div>`}
-    </div>`).join('')}
+        <textarea data-g="${gi}" data-i="${i}" rows="2" style="width:100%;box-sizing:border-box;background:var(--t-canvas);color:var(--t-fg);border:1px solid var(--t-border);border-radius:6px;padding:6px;font-size:12px;resize:vertical">${E(f.next)}</textarea></div>`}
+    </div>`;
+  el.innerHTML = `<div style="margin-top:12px;border:1px solid #e3b341;border-radius:8px;padding:10px">
+    <div style="font-weight:700;margin-bottom:8px">Duyệt Trước → Sau${many ? ' cho ' + groups.length + ' web' : ''} (sửa ô Sau nếu cần)</div>
+    ${groups.map((g, gi) => (g.title ? `<div style="margin-top:${gi ? 14 : 4}px;padding:4px 8px;border-radius:6px;background:rgba(56,139,253,.12);font-weight:700;font-size:12px;color:var(--t-accent)">${E(g.title)}</div>` : '') + g.F.map((f, i) => row(f, gi, i, g)).join('')).join('')}
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px">
-      <button class="btn btn-outline" data-a="skip">Bỏ qua bước 2</button>
-      <button class="btn btn-primary" data-a="save" style="background:#238636 !important;border-color:#2ea44f !important">💾 Lưu</button>
+      <button class="btn btn-outline" data-a="skip">${many ? 'Không sửa web nào' : 'Bỏ qua bước 2'}</button>
+      <button class="btn btn-primary" data-a="save" style="background:#238636 !important;border-color:#2ea44f !important">💾 ${many ? 'Lưu tất cả' : 'Lưu'}</button>
     </div></div>`;
   return new Promise(resolve => {
     el.querySelectorAll('button[data-a]').forEach(b => b.onclick = () => {
-      if (b.dataset.a === 'save') el.querySelectorAll('textarea[data-i]').forEach(t => { F[+t.dataset.i].next = t.value; });
+      if (b.dataset.a === 'save') el.querySelectorAll('textarea[data-i]').forEach(t => { groups[+t.dataset.g].F[+t.dataset.i].next = t.value; });
       el.innerHTML = '';
       resolve(b.dataset.a === 'save');
     });
   });
+}
+
+function wst301BulkOpen() {
+  if (!wst301AgentOk()) return;
+  const ov = wst301ChkEl();
+  if (Object.keys(_wst301Chk).length) { ov.style.display = 'flex'; toast('Đang chạy check khác — chờ xong rồi chạy tiếp', '#e67e22', 3000); return; }
+  const L = [], skip = [];
+  wstB301Ids().forEach(id => {
+    const site = getWstSite(id), w = websites.find(x => x.id === id);
+    const lid = site && w ? wst301LatestId(site, w) : null;
+    const c = lid != null ? wst301Ctx(lid, id) : null;
+    if (c && c.src) L.push(c); else skip.push((w && (w.url || w.brand)) || String(id));
+  });
+  if (!L.length) { toast('Các web đã chọn chưa có lệnh 301 nào', '#e67e22', 3000); return; }
+  _wst301BulkL = L;
+  const E = wst301Esc;
+  const box = document.getElementById('wst301ChkBox');
+  box.style.width = '1040px';
+  box.innerHTML = `
+    <div style="padding:14px 18px;border-bottom:1px solid var(--t-border);display:flex;align-items:center;gap:10px">
+      <div style="font-weight:700;font-size:15px">🔍 Check lệnh 301 hàng loạt · ${L.length} web</div>
+      <button onclick="wst301CloseCheck()" style="margin-left:auto;background:none;border:none;color:var(--t-fg-muted);font-size:20px;cursor:pointer">&times;</button>
+    </div>
+    <div style="padding:14px 18px;overflow:auto;flex:1" id="w3cBody">
+      <div id="w3cOpts" style="display:flex;flex-direction:column;gap:10px;font-size:13px;margin-bottom:12px">
+        <div style="color:var(--t-fg-muted)">Mỗi web check lệnh đang 301 (không có thì lệnh hoàn thành gần nhất). Bước 1 luôn chạy; web nào không đạt thì bỏ qua bước 2, 3 của web đó.</div>
+        <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="w3cHome" style="margin-top:2px"> <span><b>Bước 2 · Sửa tiêu đề + H1 + Rank Math trang chủ cho tất cả</b><br><span style="font-size:11px;color:var(--t-fg-muted)">Đọc trang chủ đích của mọi web đạt bước 1 rồi hiện 1 bảng Trước → Sau chung để duyệt → Lưu tất cả / Không sửa web nào. Lệnh gộp site không sửa.</span></span></label>
+        <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="w3cGsc" style="margin-top:2px"> <span><b>Bước 3 · Thêm GSC cho domain đích của tất cả</b><br><span style="font-size:11px;color:var(--t-fg-muted)">Gắn mã, xác minh, nạp 4 sitemap — lần lượt từng web</span></span></label>
+      </div>
+      <table style="width:100%;border-collapse:collapse;font-size:12px">
+        <thead><tr style="border-bottom:1px solid var(--t-border);color:var(--t-fg-muted);text-align:left"><th style="padding:6px">#</th><th style="padding:6px">Lệnh (src → đích)</th><th style="padding:6px;width:24%">B1 · 301</th><th style="padding:6px;width:26%">B2 · Trang chủ</th><th style="padding:6px;width:22%">B3 · GSC</th></tr></thead>
+        <tbody>${L.map((c, i) => `<tr style="border-bottom:1px solid var(--t-border);vertical-align:top"><td style="padding:6px">${i + 1}</td><td style="padding:6px;word-break:break-all"><b>${E(c.src)}</b> → <b>${E(c.dest)}</b><div style="font-size:10px;color:var(--t-fg-muted)">${E(c.w.brand || '')} · ${E(c.cmd.status || '')}${c.merge ? ' · gộp site' : ''}</div></td>${[1, 2, 3].map(n => `<td style="padding:6px;word-break:break-word" id="w3b${i}_${n}"><span style="color:var(--t-fg-muted)">🕒</span></td>`).join('')}</tr>`).join('')}</tbody>
+      </table>
+      ${skip.length ? `<div style="margin-top:8px;font-size:11px;color:var(--t-fg-muted)">Bỏ qua ${skip.length} web chưa có lệnh 301: ${E(skip.join(', '))}</div>` : ''}
+      <div id="w3cAppr"></div>
+    </div>
+    <div style="padding:12px 18px;border-top:1px solid var(--t-border);display:flex;justify-content:flex-end;gap:8px" id="w3cFoot">
+      <button class="btn btn-outline" onclick="wst301CloseCheck()">Đóng</button>
+      <button class="btn btn-primary" id="w3cGo" style="background:#8957e5 !important;border-color:#a371f7 !important" onclick="wst301BulkStart()">🔍 Bắt đầu check ${L.length} web</button>
+    </div>`;
+  ov.style.display = 'flex';
+}
+
+let _wst301BulkL = null;
+
+async function wst301BulkStart() {
+  const L = _wst301BulkL;
+  if (!L || Object.keys(_wst301Chk).length) return;
+  const box = document.getElementById('wst301ChkBox');
+  const q = id => box.querySelector('#' + id);
+  const opts = { home: !!q('w3cHome')?.checked, gsc: !!q('w3cGsc')?.checked };
+  if (opts.gsc && !sessionStorage.getItem('gsc_access_token')) {
+    const t = await wstGetGscTokenForVerification();
+    if (!t) { toast('❌ Chưa đăng nhập Google GSC — bỏ chọn Bước 3 hoặc đăng nhập lại', '#e74c3c', 3500); return; }
+  }
+  _wst301Chk.bulk = { box };
+  q('w3cOpts').style.display = 'none';
+  q('w3cGo').style.display = 'none';
+  const cell = (i, n, ic, msg, color) => { const el = q(`w3b${i}_${n}`); if (el) el.innerHTML = `<span>${ic}</span> <span style="color:${color || 'var(--t-fg-muted)'}">${msg}</span>` + (n === 3 ? `<div id="w3bS${i}" style="margin-top:4px"></div>` : ''); };
+  const R = L.map(c => ({ c, ok1: false, sum: [] }));
+  try {
+    for (let i = 0; i < R.length; i++) {
+      const x = R[i];
+      cell(i, 1, '⏳', 'Đang truy cập…');
+      try {
+        const r = await nthAgentCall('nth-wpjob', { kind: 'chk301', job: { src: x.c.src, dest: x.c.dest } }, t => cell(i, 1, '⏳', escHtml(t)), 90000);
+        const k = r.res && r.res.check;
+        if (!r.ok || !k) { cell(i, 1, '❌', escHtml((r.res && r.res.error) || r.error || 'Tiện ích không phản hồi'), '#f85149'); x.sum.push('Bước 1 lỗi tiện ích'); }
+        else if (!k.ok) { cell(i, 1, '❌', escHtml(k.msg), '#f85149'); x.sum.push('✗ ' + k.msg); }
+        else { x.ok1 = true; cell(i, 1, '✅', escHtml(k.msg) + (k.warn ? '<br><span style="color:#e3b341">⚠️ ' + escHtml(k.warn) + '</span>' : ''), '#3fb950'); x.sum.push('✓ ' + k.msg + (k.warn ? ' · ⚠️ ' + k.warn : '')); }
+      } catch (e) { cell(i, 1, '❌', escHtml(e.message), '#f85149'); x.sum.push('Bước 1 lỗi ' + e.message); }
+      if (!x.ok1) { cell(i, 2, '⏭', 'Bỏ qua — bước 1 chưa đạt'); cell(i, 3, '⏭', 'Bỏ qua — bước 1 chưa đạt'); }
+    }
+    const pass = R.map((x, i) => i).filter(i => R[i].ok1);
+    if (!opts.home) pass.forEach(i => cell(i, 2, '⏭', 'Không chọn'));
+    else {
+      const G = [];
+      for (const i of pass) {
+        const x = R[i];
+        if (x.c.merge) { cell(i, 2, '⏭', 'Lệnh gộp site — không sửa'); continue; }
+        try { x.H = await wst301HomeRead(x.c, (ic, m, col) => cell(i, 2, ic, m, col)); G.push(i); cell(i, 2, '✋', 'Chờ duyệt bảng Trước → Sau', '#e3b341'); }
+        catch (e) { cell(i, 2, '❌', escHtml(e.message), '#f85149'); x.sum.push('Bước 2 ✗ ' + e.message); }
+      }
+      if (G.length) {
+        const yes = await wst301ApproveMany(q('w3cAppr'), G.map(i => ({ title: R[i].c.src + ' → ' + R[i].c.dest, F: R[i].H.F, oldL: R[i].H.oldL, newL: R[i].H.newL })), true);
+        for (const i of G) {
+          const x = R[i];
+          if (!yes) { cell(i, 2, '⏭', 'Không sửa (đã chọn Không sửa web nào)'); x.sum.push('Bước 2 không sửa'); continue; }
+          try { x.sum.push(await wst301HomeSave(x.c, x.H, (ic, m, col) => cell(i, 2, ic, m, col))); }
+          catch (e) { cell(i, 2, '❌', escHtml(e.message), '#f85149'); x.sum.push('Bước 2 ✗ ' + e.message); }
+        }
+      }
+    }
+    if (!opts.gsc) pass.forEach(i => cell(i, 3, '⏭', 'Không chọn'));
+    else {
+      for (const i of pass) {
+        const x = R[i];
+        cell(i, 3, '⏳', 'Đang chạy…');
+        try {
+          await wst301Gsc(x.c, t => cell(i, 3, '⏳', escHtml(t)), null);
+          cell(i, 3, '✅', 'Đã xác minh · nạp sitemap…', '#3fb950');
+          await wstLoadAndSubmitSitemaps('https://' + x.c.dest + '/', sessionStorage.getItem('gsc_access_token'), q(`w3bS${i}`));
+          x.sum.push('GSC ✓');
+        } catch (e) { cell(i, 3, '❌', escHtml(e.message), '#f85149'); x.sum.push('GSC ✗ ' + e.message); }
+      }
+    }
+  } finally {
+    R.forEach(x => wst301SaveChk(x.c, { at: Date.now(), ok: x.ok1, msg: x.sum.join(' · ').slice(0, 600) }));
+    delete _wst301Chk.bulk;
+    if (_wst301ActiveSiteId != null && document.getElementById('wst301TableBody')) wstRenderRedirect301Table();
+    const n = R.filter(x => x.ok1).length;
+    const foot = q('w3cFoot');
+    if (foot) foot.innerHTML = `<span style="margin-right:auto;font-size:12px;color:${n === R.length ? '#3fb950' : '#e3b341'}">Xong: ${n}/${R.length} web 301 đúng đích — xem kết quả rồi tự Hoàn thành</span><button class="btn btn-outline" onclick="wst301CloseCheck()">Đóng</button>`;
+  }
 }
 
 async function wst301Gsc(c, st, cell) {
@@ -18047,6 +18191,7 @@ function wstExecuteBulk301() {
   if (mode === 'create') wstOpenBulk301Modal();
   else if (mode === 'complete') wstB301Act('complete');
   else if (mode === 'cancel') wstB301Act('cancel');
+  else if (mode === 'check') wst301BulkOpen();
 }
 
 function wstB301Act(kind) {
