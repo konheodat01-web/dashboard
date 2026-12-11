@@ -12301,16 +12301,9 @@ async function wstSyncGscRealtime(token, force = false) {
         if (siteObj) {
           const isMatched = matched.some(m => m.siteId === d.id);
           if (isMatched) {
-            // Nếu URL 301 thay đổi so với lần ghi nhận trước → reset (xám)
-            if (siteObj.gscMatchedUrl && siteObj.gscMatchedUrl !== d.original) {
-              siteObj.gscConnectionStatus = '';
-              siteObj.gscEmail = '';
-              siteObj.gscMatchedUrl = '';
-            } else {
-              siteObj.gscConnectionStatus = 'connected';
-              siteObj.gscEmail = currentEmail;
-              siteObj.gscMatchedUrl = d.original;
-            }
+            siteObj.gscConnectionStatus = 'connected';
+            siteObj.gscEmail = currentEmail;
+            siteObj.gscMatchedUrl = d.original;
           } else {
             if (siteObj.gscEmail === currentEmail && siteObj.gscConnectionStatus === 'connected') {
               siteObj.gscConnectionStatus = 'disconnected';
