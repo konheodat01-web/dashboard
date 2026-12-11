@@ -16504,7 +16504,7 @@ function wst301OpenTemplate(cCreated, view) {
       </div>
       <button type="button" id="wst301RmBtn" class="btn btn-outline btn-sm" style="font-size:12px;margin-bottom:8px;width:100%;text-align:left">▸ Tắt trỏ &amp; xóa src <span id="wst301RmCnt" style="color:var(--t-fg-muted)"></span></button>
       <div id="wst301RmPanel" style="display:none;border:1px solid var(--t-border);border-radius:6px;padding:8px 10px;margin-bottom:8px;background:var(--t-canvas)">
-        ${d.rmList.length ? d.rmList.map(k => `<div style="display:flex;gap:8px;align-items:center;margin:4px 0"><label style="display:flex;align-items:center;gap:6px;min-width:200px;cursor:pointer;font-size:13px"${k.root ? ' title="Tắt trỏ &amp; xóa src web gốc: web 301 đầu tiên còn lại trong chuỗi sẽ thành web gốc mới"' : ''}><input type="checkbox" class="wst301RmCk" data-h="${wst301Esc(k.h)}" data-id="${k.id}"> <span>${wst301Esc(k.h)}</span>${k.root ? '<span style="color:var(--t-fg-muted);font-size:11px">(web gốc)</span>' : ''}${window.BUD ? BUD.icon(k.id) : ''}</label><input type="text" class="wst301RmWhy" data-h="${wst301Esc(k.h)}" value="${WST_301_RM}" disabled placeholder="Lý do ngắt trỏ" style="${sel};flex:1;min-width:0"></div>`).join('') : '<div style="color:var(--t-fg-muted);font-size:12px">Chuỗi chưa có web 301 nào — chưa thể tắt trỏ &amp; xóa src (kể cả web gốc).</div>'}
+        ${d.rmList.length ? d.rmList.map(k => `<div style="display:flex;gap:8px;align-items:center;margin:4px 0"><label style="display:flex;align-items:center;gap:6px;min-width:200px;cursor:pointer;font-size:13px"${k.root ? ' title="Tắt trỏ &amp; xóa src web gốc: web 301 đầu tiên còn lại trong chuỗi sẽ thành web gốc mới"' : ''}><input type="checkbox" class="wst301RmCk" data-h="${wst301Esc(k.h)}" data-id="${k.id}"> <span>${wst301Esc(k.h)}</span>${k.root ? '<span style="color:var(--t-fg-muted);font-size:11px">(web gốc)</span>' : ''}${window.BUD ? BUD.icon(k.id) : ''}${wstIdxIc(k.h)}</label><input type="text" class="wst301RmWhy" data-h="${wst301Esc(k.h)}" value="${WST_301_RM}" disabled placeholder="Lý do ngắt trỏ" style="${sel};flex:1;min-width:0"></div>`).join('') : '<div style="color:var(--t-fg-muted);font-size:12px">Chuỗi chưa có web 301 nào — chưa thể tắt trỏ &amp; xóa src (kể cả web gốc).</div>'}
       </div>` : '';
     const why = view && d.rmWhy.length ? '<div style="font-size:11px;color:var(--t-fg-muted);margin-top:8px">' + d.rmWhy.map(r => 'Lý do gỡ ' + wst301Esc(r.h) + ': ' + wst301Esc(r.reason || WST_301_RM)).join('<br>') + '</div>' : '';
     body = `
@@ -17445,7 +17445,7 @@ function wst301OpenMerge(view) {
       + '<div style="font-size:12px;color:var(--t-fg-muted);line-height:1.5;margin-bottom:10px">Mọi domain của <b>' + wst301Esc(B.brand) + '</b> trỏ thẳng về domain đang chạy của site đích, <b>lấy src site đích, không clone src ' + wst301Esc(wst301Host(src)) + '</b>. Hoàn thành thì <b>' + wst301Esc(B.brand) + '</b> đóng lại: ẩn khỏi Theo dõi web, xem trong Thông tin Website của site đích; lệnh 301 sau này của site đích tự liệt kê domain của ' + wst301Esc(B.brand) + '.</div>';
   const rmBox = view ? '' : '<button type="button" id="wst301MgRmBtn" class="btn btn-outline btn-sm" style="font-size:12px;margin-bottom:8px;width:100%;text-align:left">▸ Tắt trỏ &amp; xóa src <span id="wst301MgRmCnt" style="color:var(--t-fg-muted)"></span></button>'
     + '<div id="wst301MgRmPanel" style="display:none;border:1px solid var(--t-border);border-radius:6px;padding:8px 10px;margin-bottom:8px;background:var(--t-canvas)">'
-    + hosts.map(h => '<label style="display:flex;align-items:center;gap:6px;margin:3px 0;cursor:pointer;font-size:13px"><input type="checkbox" class="wst301MgRmCk" data-h="' + wst301Esc(h) + '"> <span>' + wst301Esc(h) + '</span></label>').join('') + '</div>';
+    + hosts.map(h => '<label style="display:flex;align-items:center;gap:6px;margin:3px 0;cursor:pointer;font-size:13px"><input type="checkbox" class="wst301MgRmCk" data-h="' + wst301Esc(h) + '"> <span>' + wst301Esc(h) + '</span>' + wstIdxIc(h) + '</label>').join('') + '</div>';
   ov.innerHTML = '<div style="width:100%;max-width:520px;max-height:92vh;overflow:auto;background:var(--t-subtle);border:1px solid var(--t-border);border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.7)">'
     + '<div style="padding:12px 16px;border-bottom:1px solid var(--t-muted);font-weight:700;color:var(--t-fg3)">🔀 Gộp site — ' + wst301Esc(B.brand) + '</div>'
     + '<div style="padding:14px 16px">' + pick
@@ -18006,12 +18006,173 @@ function wstCloseBulk301Modal() {
   if (ov) ov.remove();
 }
 
+const WST_IDX_KEEP = 15;
+let _wstIdxRun = null;
+
+function wstIdxKey(h) { return wst301HostOnly(h).toLowerCase().replace(/^www\./, ''); }
+
+function wstIdxHist(h) {
+  const m = (typeof _settings === 'object' && _settings && _settings.idxHost) || {};
+  return m[wstIdxKey(h)] || [];
+}
+
+function wstIdxLinks(k, x) { return (x.links || []).map(u => u[0] === '/' ? 'https://' + k + u : u); }
+
+function wstIdxWhen(t) { const d = new Date(t); return d.getDate() + '/' + (d.getMonth() + 1) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+
+function wstIdxIcHtml(k) {
+  const H = wstIdxHist(k), L = H[H.length - 1];
+  const b = 'display:inline-flex;align-items:center;justify-content:center;width:22px;height:20px;padding:0;margin-left:4px;border-radius:4px;border:1px solid var(--t-border);background:var(--t-canvas);cursor:pointer;font-size:11px;line-height:1;vertical-align:middle';
+  return '<button type="button" class="wst-idx-run" style="' + b + '" title="Check index ' + wst301Esc(k) + ' (site:)" onclick="wstIdxIcClick(event,this,0)">🔎</button>'
+    + (L ? '<button type="button" class="wst-idx-rep" style="' + b + ';border-color:' + (L.home ? 'rgba(63,185,80,.6)' : 'rgba(248,81,73,.6)') + '" title="Báo cáo index ' + wst301Esc(k) + ' · lần cuối ' + wstIdxWhen(L.at) + ': ' + L.n + (L.more ? '+' : '') + ' link, trang chủ ' + (L.home ? '✓' : '✗') + ' · ' + H.length + ' lần check" onclick="wstIdxIcClick(event,this,1)">📊</button>' : '');
+}
+
+function wstIdxIc(h) {
+  const k = wstIdxKey(h);
+  return k ? '<span class="wst-idxic" data-h="' + wst301Esc(k) + '" style="display:inline-flex;align-items:center">' + wstIdxIcHtml(k) + '</span>' : '';
+}
+
+function wstIdxIcRefresh(k) {
+  document.querySelectorAll('.wst-idxic').forEach(el => { if (el.dataset.h === k) el.innerHTML = wstIdxIcHtml(k); });
+}
+
+function wstIdxIcClick(e, btn, rep) {
+  e.preventDefault();
+  e.stopPropagation();
+  const k = btn.closest('.wst-idxic').dataset.h;
+  if (rep) wstIdxReport(k); else wstIdxOpen(k);
+}
+
+function wstIdxOv() {
+  let ov = document.getElementById('wstIdxHOv');
+  if (!ov) {
+    ov = document.createElement('div');
+    ov.id = 'wstIdxHOv';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:100070;background:rgba(1,4,9,.72);display:flex;align-items:center;justify-content:center;padding:16px';
+    ov.innerHTML = '<div id="wstIdxHBox" style="width:100%;max-width:860px;max-height:92vh;display:flex;flex-direction:column;background:var(--t-subtle);border:1px solid var(--t-border);border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.7);color:var(--t-fg)"></div>';
+    ov.addEventListener('click', ev => { if (ev.target === ov) wstIdxClose(); });
+    document.body.appendChild(ov);
+  }
+  ov.style.display = 'flex';
+  return ov.querySelector('#wstIdxHBox');
+}
+
+function wstIdxClose() {
+  const ov = document.getElementById('wstIdxHOv');
+  if (ov) ov.style.display = 'none';
+}
+
+function wstIdxHead(k, t) {
+  return '<div style="padding:12px 16px;border-bottom:1px solid var(--t-border);display:flex;align-items:center;gap:10px"><div style="font-weight:700;font-size:15px">' + t + '</div><div style="font-size:12px;color:var(--t-fg-muted);word-break:break-all">' + wst301Esc(k) + '</div><button onclick="wstIdxClose()" style="margin-left:auto;background:none;border:none;color:var(--t-fg-muted);font-size:20px;cursor:pointer">&times;</button></div>';
+}
+
+function wstIdxOpen(k) {
+  if (_wstIdxRun) { wstIdxOv(); toast('Đang check index ' + _wstIdxRun.k + ' — chờ xong rồi check tiếp', '#e67e22', 3000); return; }
+  const box = wstIdxOv();
+  box.innerHTML = wstIdxHead(k, '🔎 Check index')
+    + '<div style="padding:14px 16px;overflow:auto;font-size:13px">'
+    + '<div style="color:var(--t-fg-muted);line-height:1.5">Tìm <b>site:' + wst301Esc(k) + '</b> trên Google, lấy tối đa 100 link đang index, xem trang chủ có trong đó không. Kết quả lưu theo ngày để so sánh.</div>'
+    + NTH.srcBox('idxh', 'Serper: 1 lượt lấy 100 kết quả (trừ credit theo Serper báo, còn ' + wtSerperCredits + ' credit). Tiện ích: tìm Google thật trên máy đã chọn, lật tối đa 10 trang, hết kết quả thì dừng sớm, không tốn credit.')
+    + '<div id="wstIdxHMsg" style="margin-top:10px;font-size:12px;color:var(--t-fg-muted)"></div></div>'
+    + '<div style="padding:12px 16px;border-top:1px solid var(--t-border);display:flex;justify-content:flex-end;gap:8px" id="wstIdxHFoot">'
+    + (wstIdxHist(k).length ? '<button class="btn btn-outline" style="margin-right:auto" onclick="wstIdxReport(\'' + wst301Esc(k) + '\')">📊 Xem báo cáo cũ</button>' : '')
+    + '<button class="btn btn-outline" onclick="wstIdxClose()">Huỷ</button><button class="btn btn-primary" id="wstIdxHGo" onclick="wstIdxStart(\'' + wst301Esc(k) + '\')">🔎 Bắt đầu check</button></div>';
+  NTH.fillSrc('idxh');
+}
+
+async function wstIdxFetch(k, src, onProg, isCancel) {
+  if (src.mode === 'ext') {
+    const r = await NTH.serp(src.wid, { q: 'site:' + k, pages: 10 }, onProg, isCancel);
+    if (r.error) return { error: r.error };
+    return { links: r.items.map(x => x.url) };
+  }
+  if (!wtApiKey) return { error: 'Chưa có Serper API Key' };
+  const res = await fetch('https://google.serper.dev/search', { method: 'POST', headers: { 'X-API-KEY': wtApiKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ q: 'site:' + k, gl: 'vn', hl: 'vi', num: 100 }) });
+  const data = await res.json().catch(() => ({}));
+  if (data.message === 'Unauthorized.' || data.statusCode === 403 || res.status === 403) return { error: 'API Key sai hoặc hết lượt!' };
+  if (!res.ok) return { error: 'Serper lỗi (mã ' + res.status + ')' };
+  wtSerperCredits = Math.max(0, wtSerperCredits - (data.credits || 1));
+  try { localStorage.setItem('wt_serper_credits_left', wtSerperCredits); } catch (e) {}
+  if (typeof wstUpdateAPIUsage === 'function') wstUpdateAPIUsage();
+  return { links: (data.organic || []).map(o => o.link) };
+}
+
+async function wstIdxStart(k) {
+  if (_wstIdxRun) return;
+  const src = NTH.readSrc('idxh');
+  if (src.mode === 'serper' && !wtApiKey) { toast('Chưa có Serper API Key — thiết lập trước', '#e74c3c'); return; }
+  if (src.mode === 'ext' && !src.wid) { toast('Chưa có máy nào chạy tiện ích — bấm 🤖 Tiện ích để kết nối', '#e74c3c'); return; }
+  const run = _wstIdxRun = { k, stop: false };
+  const msg = t => { const m = document.getElementById('wstIdxHMsg'); if (m && _wstIdxRun === run) m.innerHTML = t; };
+  const foot = document.getElementById('wstIdxHFoot');
+  if (foot) foot.innerHTML = '<button class="btn btn-outline" onclick="if(_wstIdxRun)_wstIdxRun.stop=true;this.textContent=\'Đang dừng…\'">Dừng</button>';
+  msg('⏳ Đang tìm site:' + wst301Esc(k) + (src.mode === 'ext' ? ' bằng tiện ích máy ' + wst301Esc(src.label || '') : ' bằng Serper') + '…');
+  let r;
+  try { r = await wstIdxFetch(k, src, t => msg('⏳ ' + escHtml(t)), () => run.stop); }
+  catch (e) { r = { error: e.message }; }
+  _wstIdxRun = null;
+  if (r.error) {
+    msg('<span style="color:#f85149">❌ ' + escHtml(r.error) + '</span>');
+    if (foot) foot.innerHTML = '<button class="btn btn-outline" onclick="wstIdxClose()">Đóng</button><button class="btn btn-primary" onclick="wstIdxOpen(\'' + wst301Esc(k) + '\')">Thử lại</button>';
+    return;
+  }
+  const seen = new Set(), links = [];
+  r.links.forEach(u => { const p = _wstPageKey(u); if (!p || seen.has(p)) return; const hh = p.split('/')[0]; if (hh !== k && !hh.endsWith('.' + k)) return; seen.add(p); links.push(String(u).trim()); });
+  const hk = _wstPageKey(k);
+  const rec = { at: Date.now(), by: src.mode === 'ext' ? 'ext' : 'serper', lab: src.mode === 'ext' ? (src.label || '') : '', n: Math.min(links.length, 100), more: links.length >= 100, home: links.some(u => _wstPageKey(u) === hk), links: links.slice(0, 100).map(u => { const m = /^https?:\/\/(?:www\.)?([^/?#]+)(.*)$/i.exec(u); return m && m[1].toLowerCase() === k ? (m[2] || '/') : u; }) };
+  if (typeof _settings === 'object' && _settings) {
+    const m = _settings.idxHost && typeof _settings.idxHost === 'object' ? _settings.idxHost : (_settings.idxHost = {});
+    const H = Array.isArray(m[k]) ? m[k] : (m[k] = []);
+    H.push(rec);
+    if (H.length > WST_IDX_KEEP) H.splice(0, H.length - WST_IDX_KEEP);
+    try { localStorage.setItem('wt_settings', JSON.stringify(_settings)); } catch (e) {}
+    saveAppData();
+  }
+  wstIdxIcRefresh(k);
+  wstIdxReport(k, 0);
+}
+
+function wstIdxDiff(k, H, i) {
+  const cur = wstIdxLinks(k, H[i]), prev = H[i - 1] ? wstIdxLinks(k, H[i - 1]) : null;
+  if (!prev) return null;
+  const a = new Set(prev.map(_wstPageKey)), b = new Set(cur.map(_wstPageKey));
+  return { add: cur.filter(u => !a.has(_wstPageKey(u))), lost: prev.filter(u => !b.has(_wstPageKey(u))) };
+}
+
+function wstIdxReport(k, sel) {
+  const H = wstIdxHist(k);
+  const box = wstIdxOv();
+  if (!H.length) { box.innerHTML = wstIdxHead(k, '📊 Báo cáo index') + '<div style="padding:16px">Chưa check lần nào.</div>'; return; }
+  const idx = sel == null ? H.length - 1 : H.length - 1 - sel;
+  const E = wst301Esc;
+  const rows = H.map((x, i) => ({ x, i })).reverse().map(({ x, i }, j) => {
+    const d = wstIdxDiff(k, H, i);
+    return '<tr data-j="' + j + '" style="cursor:pointer;border-bottom:1px solid var(--t-border);' + (i === idx ? 'background:rgba(56,139,253,.14)' : '') + '" onclick="wstIdxReport(\'' + E(k) + '\',' + j + ')">'
+      + '<td style="padding:6px 8px;white-space:nowrap">' + wstIdxWhen(x.at) + '</td>'
+      + '<td style="padding:6px 8px;color:var(--t-fg-muted)">' + (x.by === 'ext' ? '🤖 ' + E(x.lab || 'tiện ích') : 'Serper') + '</td>'
+      + '<td style="padding:6px 8px;text-align:right;font-weight:700">' + x.n + (x.more ? '+' : '') + '</td>'
+      + '<td style="padding:6px 8px;text-align:center;color:' + (x.home ? '#3fb950' : '#f85149') + '">' + (x.home ? '✓ có' : '✗ không') + '</td>'
+      + '<td style="padding:6px 8px;white-space:nowrap">' + (d ? '<span style="color:#3fb950">+' + d.add.length + '</span> / <span style="color:#f85149">−' + d.lost.length + '</span>' : '<span style="color:var(--t-fg-muted)">lần đầu</span>') + '</td></tr>';
+  }).join('');
+  const cur = H[idx], d = wstIdxDiff(k, H, idx), curL = wstIdxLinks(k, cur);
+  const addK = new Set(d ? d.add.map(_wstPageKey) : []);
+  const hk = _wstPageKey(k);
+  const li = (u, cls) => '<div style="padding:3px 0;word-break:break-all;' + (cls === 'add' ? 'color:#3fb950' : cls === 'lost' ? 'color:#f85149;text-decoration:line-through' : '') + '">' + (_wstPageKey(u) === hk ? '🏠 ' : '') + '<a href="' + E(u) + '" target="_blank" rel="noopener" style="color:inherit">' + E(u) + '</a>' + (cls === 'add' ? ' <span style="font-size:10px">mới</span>' : cls === 'lost' ? ' <span style="font-size:10px">mất</span>' : '') + '</div>';
+  box.innerHTML = wstIdxHead(k, '📊 Báo cáo index')
+    + '<div style="padding:14px 16px;overflow:auto;font-size:13px;flex:1">'
+    + '<div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:10px"><div>Lần check <b>' + wstIdxWhen(cur.at) + '</b></div><div>Link đang index: <b>' + cur.n + (cur.more ? '+' : '') + '</b></div><div>Trang chủ: <b style="color:' + (cur.home ? '#3fb950' : '#f85149') + '">' + (cur.home ? '✓ đang index' : '✗ không thấy') + '</b></div>' + (d ? '<div><span style="color:#3fb950">+' + d.add.length + ' mới</span> · <span style="color:#f85149">−' + d.lost.length + ' mất</span> so với ' + wstIdxWhen(H[idx - 1].at) + '</div>' : '') + '</div>'
+    + '<table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:12px"><thead><tr style="color:var(--t-fg-muted);text-align:left;border-bottom:1px solid var(--t-border)"><th style="padding:6px 8px">Ngày giờ</th><th style="padding:6px 8px">Nguồn</th><th style="padding:6px 8px;text-align:right">Số link</th><th style="padding:6px 8px;text-align:center">Trang chủ</th><th style="padding:6px 8px">So lần trước</th></tr></thead><tbody>' + rows + '</tbody></table>'
+    + '<div style="font-weight:600;margin-bottom:4px">Danh sách link · ' + wstIdxWhen(cur.at) + '</div>'
+    + '<div style="font-size:12px">' + (curL.length ? curL.map(u => li(u, addK.has(_wstPageKey(u)) ? 'add' : '')).join('') : '<div style="color:var(--t-fg-muted)">Không có link nào đang index.</div>') + (d ? d.lost.map(u => li(u, 'lost')).join('') : '') + '</div>'
+    + '</div><div style="padding:12px 16px;border-top:1px solid var(--t-border);display:flex;justify-content:flex-end;gap:8px"><button class="btn btn-outline" onclick="wstIdxClose()">Đóng</button><button class="btn btn-primary" onclick="wstIdxOpen(\'' + E(k) + '\')">🔎 Check lại</button></div>';
+}
+
 function wstB301Opt(id, d, src) {
   const R = WB.rm[id] || {};
   const srcs = d.pool.map(h => '<label class="wb-lb"><input type="radio" name="wbsrc' + id + '" data-src="' + id + '" value="' + wst301Esc(h) + '"' + (wst301Key(h) === wst301Key(src) ? ' checked' : '') + (R[h] !== undefined ? ' disabled' : '') + '> <span>' + wst301Esc(h) + '</span>' + (wst301Key(h) === wst301Key(d.defSrc) ? '<span class="wb-sub">(mặc định)</span>' : '') + (wst301Key(h) === wst301Key(d.A) ? '<span class="wb-sub">(web gốc)</span>' : '') + '</label>').join('');
   const rms = d.rmList.length ? d.rmList.map(k => {
     const on = R[k.h] !== undefined, isSrc = wst301Key(k.h) === wst301Key(src);
-    return '<div class="wb-rmr"><label class="wb-lb"' + (isSrc ? ' title="Đang là src của lệnh này — chọn src khác trước nếu muốn gỡ web này"' : '') + '><input type="checkbox" data-rm="' + id + '" data-h="' + wst301Esc(k.h) + '" data-wid="' + k.id + '"' + (on ? ' checked' : '') + (isSrc ? ' disabled' : '') + '> <span>' + wst301Esc(k.h) + '</span>' + (k.root ? '<span class="wb-sub">(web gốc)</span>' : '') + (window.BUD ? BUD.icon(k.id) : '') + '</label><input type="text" class="wb-in" data-why="' + id + '" data-h="' + wst301Esc(k.h) + '" value="' + wst301Esc(on ? R[k.h] : WST_301_RM) + '"' + (on ? '' : ' disabled') + ' placeholder="Lý do ngắt trỏ"></div>';
+    return '<div class="wb-rmr"><label class="wb-lb"' + (isSrc ? ' title="Đang là src của lệnh này — chọn src khác trước nếu muốn gỡ web này"' : '') + '><input type="checkbox" data-rm="' + id + '" data-h="' + wst301Esc(k.h) + '" data-wid="' + k.id + '"' + (on ? ' checked' : '') + (isSrc ? ' disabled' : '') + '> <span>' + wst301Esc(k.h) + '</span>' + (k.root ? '<span class="wb-sub">(web gốc)</span>' : '') + (window.BUD ? BUD.icon(k.id) : '') + wstIdxIc(k.h) + '</label><input type="text" class="wb-in" data-why="' + id + '" data-h="' + wst301Esc(k.h) + '" value="' + wst301Esc(on ? R[k.h] : WST_301_RM) + '"' + (on ? '' : ' disabled') + ' placeholder="Lý do ngắt trỏ"></div>';
   }).join('') : '<div class="wb-sub">Chuỗi chưa có web 301 nào — chưa thể tắt trỏ &amp; xóa src (kể cả web gốc).</div>';
   return '<div class="wb-optg"><div><h4>⚙ Tuỳ chọn src</h4>' + srcs + '</div><div><h4>Tắt trỏ &amp; xóa src</h4>' + rms + '<div class="wb-sub" style="margin-top:4px">Gỡ web gốc: khi Hoàn thành, web 301 đầu tiên còn lại trong chuỗi thành web gốc mới.</div></div></div>';
 }
