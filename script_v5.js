@@ -16736,7 +16736,7 @@ function wst301Tok(word) {
 
 function wst301Url(label) {
   const e = String(label).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp('(?<![\\p{L}\\p{N}_.-])' + e + '\\.[\\p{L}\\p{N}]', 'iu');
+  return new RegExp('(?<![\\p{L}\\p{N}_-])' + e + '\\.[\\p{L}\\p{N}]', 'iu');
 }
 
 function wst301Cnt(t, k) {
