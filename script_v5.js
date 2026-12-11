@@ -17067,7 +17067,7 @@ async function wst301BulkStart() {
   q('w3cOpts').style.display = 'none';
   q('w3cGo').style.display = 'none';
   const cell = (i, n, ic, msg, color) => { const el = q(`w3b${i}_${n}`); if (el) el.innerHTML = `<span>${ic}</span> <span style="color:${color || 'var(--t-fg-muted)'}">${msg}</span>` + (n === 3 ? `<div id="w3bS${i}" style="margin-top:4px"></div>` : ''); };
-  const R = L.map(c => ({ c, ok1: false, sum: [] }));
+  const R = L.map(c => ({ c, ok1: false, bad: false, sum: [] }));
   try {
     for (let i = 0; i < R.length; i++) {
       const x = R[i];
@@ -17089,7 +17089,7 @@ async function wst301BulkStart() {
         const x = R[i];
         if (x.c.merge) { cell(i, 2, '⏭', 'Lệnh gộp site — không sửa'); continue; }
         try { x.H = await wst301HomeRead(x.c, (ic, m, col) => cell(i, 2, ic, m, col)); G.push(i); cell(i, 2, '✋', 'Chờ duyệt bảng Trước → Sau', '#e3b341'); }
-        catch (e) { cell(i, 2, '❌', escHtml(e.message), '#f85149'); x.sum.push('Bước 2 ✗ ' + e.message); }
+        catch (e) { x.bad = true; cell(i, 2, '❌', escHtml(e.message), '#f85149'); x.sum.push('Bước 2 ✗ ' + e.message); }
       }
       if (G.length) {
         const yes = await wst301ApproveMany(q('w3cAppr'), G.map(i => ({ title: R[i].c.src + ' → ' + R[i].c.dest, F: R[i].H.F, oldL: R[i].H.oldL, newL: R[i].H.newL })), true);
@@ -17097,7 +17097,7 @@ async function wst301BulkStart() {
           const x = R[i];
           if (!yes) { cell(i, 2, '⏭', 'Không sửa (đã chọn Không sửa web nào)'); x.sum.push('Bước 2 không sửa'); continue; }
           try { x.sum.push(await wst301HomeSave(x.c, x.H, (ic, m, col) => cell(i, 2, ic, m, col))); }
-          catch (e) { cell(i, 2, '❌', escHtml(e.message), '#f85149'); x.sum.push('Bước 2 ✗ ' + e.message); }
+          catch (e) { x.bad = true; cell(i, 2, '❌', escHtml(e.message), '#f85149'); x.sum.push('Bước 2 ✗ ' + e.message); }
         }
       }
     }
@@ -17106,7 +17106,7 @@ async function wst301BulkStart() {
       let noAuth = false;
       for (const i of pass) {
         const x = R[i];
-        if (noAuth) { cell(i, 3, '⏭', 'Bỏ qua — mất phiên GSC'); x.sum.push('GSC bỏ qua (mất phiên)'); continue; }
+        if (noAuth) { x.bad = true; cell(i, 3, '⏭', 'Bỏ qua — mất phiên GSC'); x.sum.push('GSC bỏ qua (mất phiên)'); continue; }
         for (;;) {
           cell(i, 3, '⏳', 'Đang chạy…');
           try {
@@ -17121,9 +17121,10 @@ async function wst301BulkStart() {
               el.scrollIntoView({ block: 'center' });
               if (await wst301WaitAuth(el, e.message + ' ở web ' + (i + 1) + ' (' + x.c.dest + ') — đăng nhập lại để chạy tiếp từ web này', 'Bỏ qua bước 3 các web còn lại')) continue;
               noAuth = true;
+              x.bad = true;
               cell(i, 3, '⏭', 'Bỏ qua — mất phiên GSC');
               x.sum.push('GSC bỏ qua (mất phiên)');
-            } else { cell(i, 3, '❌', escHtml(e.message), '#f85149'); x.sum.push('GSC ✗ ' + e.message); }
+            } else { x.bad = true; cell(i, 3, '❌', escHtml(e.message), '#f85149'); x.sum.push('GSC ✗ ' + e.message); }
           }
           break;
         }
@@ -17135,8 +17136,40 @@ async function wst301BulkStart() {
     if (_wst301ActiveSiteId != null && document.getElementById('wst301TableBody')) wstRenderRedirect301Table();
     const n = R.filter(x => x.ok1).length;
     const foot = q('w3cFoot');
-    if (foot) foot.innerHTML = `<span style="margin-right:auto;font-size:12px;color:${n === R.length ? '#3fb950' : '#e3b341'}">Xong: ${n}/${R.length} web 301 đúng đích — xem kết quả rồi tự Hoàn thành</span><button class="btn btn-outline" onclick="wst301CloseCheck()">Đóng</button>`;
+    const run = x => ((x.c.site.redirectCommands || []).find(c => String(c.id) === String(x.c.cmd.id) && c.status === 'Đang 301'));
+    _wst301BulkDone = R.filter(x => x.ok1 && !x.bad && run(x)).map(x => ({ siteId: x.c.siteId, id: x.c.cmd.id, dest: x.c.dest }));
+    const nr = R.filter(run).length, k = _wst301BulkDone.length;
+    const note = nr ? (k < nr ? ` · ${nr - k} web lỗi giữ Đang 301` : '') : ' · không có lệnh nào đang 301';
+    if (foot) foot.innerHTML = `<span id="w3cDoneMsg" style="margin-right:auto;font-size:12px;color:${n === R.length ? '#3fb950' : '#e3b341'}">Xong: ${n}/${R.length} web 301 đúng đích${note}</span><button class="btn btn-outline" onclick="wst301CloseCheck()">Đóng</button>${k ? `<button class="btn btn-primary" id="w3cDone" style="background:#238636 !important;border-color:#2ea44f !important" onclick="wst301BulkDoneGo()">✔ Hoàn thành ${k} web không lỗi</button>` : ''}`;
   }
+}
+
+let _wst301BulkDone = [];
+
+function wst301BulkDoneGo() {
+  const L = _wst301BulkDone || [];
+  if (!L.length) return;
+  const btn = document.getElementById('w3cDone');
+  if (btn) btn.disabled = true;
+  let keep = _wst301ActiveSiteId;
+  const ok = [], fail = [];
+  for (const d of L) {
+    try {
+      _wst301ActiveSiteId = d.siteId;
+      wstCompleteRedirect301(d.id);
+      if (keep === d.siteId) keep = _wst301ActiveSiteId;
+      const c = ((getWstSite(d.siteId) || {}).redirectCommands || []).find(x => String(x.id) === String(d.id));
+      (c && c.status === 'Hoàn thành' ? ok : fail).push(d.dest);
+    } catch (e) { fail.push(d.dest); }
+  }
+  _wst301ActiveSiteId = keep;
+  _wst301BulkDone = [];
+  if (_wst301ActiveSiteId != null && document.getElementById('wst301TableBody')) wstRenderRedirect301Table();
+  renderWsTrack();
+  if (btn) btn.remove();
+  const m = document.getElementById('w3cDoneMsg');
+  if (m) m.innerHTML += ` · <b style="color:#3fb950">✔ Đã Hoàn thành ${ok.length} web</b>` + (fail.length ? ` · <span style="color:#e3b341">chưa hoàn thành ${fail.length}: ${wst301Esc(fail.join(', '))}</span>` : '');
+  toast('✔ Đã Hoàn thành ' + ok.length + '/' + L.length + ' lệnh 301' + (fail.length ? ' — ' + fail.length + ' lệnh chưa (bị huỷ/lỗi)' : ''), fail.length ? '#e67e22' : '#27ae60', 5000);
 }
 
 function wst301AuthErr(m) { const e = new Error(m || 'Phiên Google GSC đã hết hạn'); e.auth = true; return e; }
