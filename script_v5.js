@@ -2972,8 +2972,8 @@ async function wstRunCheckSelectedSites(src){
 
 async function wstDomainIndexSerper(wsId, opt){
   const w = websites.find(x => x.id === wsId);
-  const site = getWstSite(wsId);
-  if (!w || !site) return null;
+  const site0 = getWstSite(wsId);
+  if (!w || !site0) return null;
   const ext = !!(opt && opt.src && opt.src.mode === 'ext');
   if (!ext && !wtApiKey) return { error: 'Chưa có Serper API Key' };
   const domain = wstCurrentUrl(w).toLowerCase();
@@ -3005,6 +3005,7 @@ async function wstDomainIndexSerper(wsId, opt){
     const others = indexed ? 0 : organic.length;
     const finalStatus = indexed ? 'Đã index' : 'Chưa index';
     const tbDay = todayVN();
+    const site = getWstSite(wsId) || site0;
     if (!site.entries) site.entries = [];
     const last = site.entries.slice().sort((a,b)=>b.date.localeCompare(a.date))[0];
     const fld = ext ? 'idxExt' : 'idxSerper';
@@ -3790,7 +3791,7 @@ function wstRankChainHits(domains, organicD, organicM) {
 async function wstFetchRank(wsId, opt) {
   const useChain = !!(opt && opt.chain);
   const w = websites.find(x => x.id === wsId);
-  const site = getWstSite(wsId);
+  let site = getWstSite(wsId);
   
   // Từ khóa tìm kiếm mặc định lấy theo w.brand (của web gốc)
   const keyword = (site && site.mainKeyword) ? site.mainKeyword : (w ? w.brand : '');
@@ -3900,6 +3901,7 @@ async function wstFetchRank(wsId, opt) {
     
     // auto save to latest entry or new entry for today
     const tbDay = todayVN();
+    site = getWstSite(wsId) || site;
     if(!site.entries) site.entries = [];
     const entries = site.entries.slice().sort((a,b)=>b.date.localeCompare(a.date));
     let last = entries[0];
