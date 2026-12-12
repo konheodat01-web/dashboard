@@ -45,13 +45,16 @@
   const useOf = (it, s) => (it.use || {})[s || ''];
   const sysKey = (it, s) => { const u = useOf(it, s); return u ? (u.cur || []).length ? (u.cur.every(c => c.p) ? 'pend' : 'used') : (u.past || []).length ? 'past' : '' : ''; };
   const sysName = (it, s) => { const k = sysKey(it, s); return k ? S.sys[k] : ''; };
+  const buyStt = it => (S.auto || []).includes(it.stt || '') ? (it.sttPrev || '') : (it.stt || '');
+  const hostName = (it, s) => sysName(it, s) || buyStt(it);
+  const domName = it => (S.auto || []).includes(it.stt || '') ? it.stt : (sysName(it, '') || it.stt || '');
   const dm = t => { if (!t) return ''; const d = new Date(t); return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + String(d.getFullYear()).slice(2); };
   const useLine = c => `${c.l} → ${c.b ? c.b + ' · ' : ''}${c.r}${c.p ? ' · ⏳ Đang 301' : ''}`;
   function sysBadge(it, s) {
     const k = sysKey(it, s);
     if (!k) return '';
     const u = useOf(it, s), cur = u.cur || [], past = (u.past || []).slice().reverse();
-    const tip = [...cur.map(c => (c.p ? 'Đang lên lệnh: ' : 'Đang dùng: ') + useLine(c) + ' (từ ' + dm(c.f) + ')'), ...past.map(c => 'Từng dùng: ' + useLine(c) + ' (' + dm(c.f) + ' – ' + dm(c.t) + ')')].join('\n');
+    const tip = [...cur.map(c => (c.p ? 'Đang lên lệnh: ' : 'Đang dùng: ') + useLine(c) + ' (từ ' + dm(c.f) + ')'), ...past.map(c => (S.sys.past || 'Từng SD') + ': ' + useLine(c) + ' (' + dm(c.f) + ' – ' + dm(c.t) + ')')].join('\n');
     const col = k === 'used' ? 'var(--t-accent)' : k === 'pend' ? '#f2a154' : 'var(--t-fg-muted)';
     const rows = k !== 'past' ? cur.map(c => esc(useLine(c))) : past.slice(0, 2).map(c => esc(useLine(c)) + ` <span style="color:var(--t-fg-subtle)">(${dm(c.f)}–${dm(c.t)})</span>`).concat(past.length > 2 ? [`+${past.length - 2} lần khác`] : []);
     return `<div class="dh-sys" data-sys="${k}" title="${esc(tip)}" style="line-height:1.35"><span style="display:inline-block;padding:1px 8px;border-radius:10px;border:1px solid ${col};background:color-mix(in srgb,${col} 20%,transparent);color:var(--t-fg);font-size:12px;font-weight:600;white-space:nowrap">${k === 'pend' ? '⏳' : '🔒'} ${esc(S.sys[k])}</span>${rows.map(r => `<div style="font-size:11px;color:var(--t-fg-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px">${r}</div>`).join('')}</div>`;
@@ -60,7 +63,7 @@
     if (!S.auto.includes(it.stt || '')) return '';
     const hs = ['', ...(it.subs || []).map(x => x.s)];
     const usub = hs.filter(h => h && sysKey(it, h)).length, rk = sysKey(it, '');
-    const line = `${usub}/${hs.length - 1} sub đã dùng · gốc ${rk === 'used' ? 'đang dùng' : rk === 'pend' ? 'đang lên lệnh' : rk === 'past' ? 'từng dùng' : 'chưa dùng'}`;
+    const line = `${usub}/${hs.length - 1} sub đã dùng · gốc ${rk === 'used' ? 'đang dùng' : rk === 'pend' ? 'đang lên lệnh' : rk === 'past' ? 'từng SD' : 'chưa dùng'}`;
     const tip = 'Trạng thái tự động theo chuỗi 301 ở Theo dõi web, không đổi tay được\n' + hs.map(h => (h ? h + '.' : '') + it.d + ': ' + (sysName(it, h) || 'chưa dùng')).join('\n');
     return `<div class="dh-auto" data-auto="${esc(it.stt)}" title="${esc(tip)}" style="line-height:1.35"><span style="${selCss('stt', it.stt)};display:inline-block;cursor:default;white-space:nowrap">🔒 ${esc(it.stt)}</span><div style="font-size:11px;color:var(--t-fg-muted);white-space:nowrap">${esc(line)}</div></div>`;
   }
@@ -70,7 +73,9 @@
     const x = L[L.length - 1];
     return `<div class="dh-f301" title="${esc(L.map(y => `${y.h} · ${y.why} · ${y.b || y.r || ''} · ${new Date(y.at).toLocaleString('vi-VN')}${y.by ? ' · ' + y.by : ''}`).join('\n'))}" style="font-size:11px;color:var(--t-danger);margin-top:2px;white-space:normal;line-height:1.3">⛔ 301 fail ${esc(x.h)}: ${esc(x.why)}${L.length > 1 ? ' (+' + (L.length - 1) + ')' : ''}</div>`;
   };
-  const sttCell = (it, s) => (s == null ? (autoBadge(it) || sysBadge(it, '') || tagSel('stt', it)) : (sysBadge(it, s) || autoBadge(it) || tagSel('stt', it))) + f301Note(it, s);
+  const sttRo = v => v ? `<span style="${selCss('stt', v)};display:inline-block;cursor:default;white-space:nowrap">${esc(v)}</span>` : '<span style="color:var(--t-fg-muted)">—</span>';
+  const hostCell = (it, s, edit) => sysBadge(it, s) || (edit && !(S.auto || []).includes(it.stt || '') ? tagSel('stt', it) : sttRo(buyStt(it)));
+  const sttCell = (it, s) => (s == null ? (autoBadge(it) || sysBadge(it, '') || tagSel('stt', it)) : hostCell(it, s, true)) + f301Note(it, s);
   const hostOf = k => { const j = k.indexOf('|'); const s = k.slice(j + 1); return (s ? s + '.' : '') + k.slice(0, j); };
   const subPicked = () => [...S.ssel].filter(k => !k.endsWith('|'));
   const rootsPicked = () => [...new Set([...S.ssel].map(k => k.slice(0, k.indexOf('|'))))];
@@ -200,7 +205,7 @@
     mres: { label: 'Kết quả kiểm', kind: 'text', key: it => manRes(it), sort: it => manRes(it) },
     qst: { label: 'Trạng thái', kind: 'text', key: it => it.st === 'run' ? 'đang kiểm' : 'chờ kiểm', sort: it => it.st === 'run' ? 0 : 1 },
     grp: { label: 'Nhóm', kind: 'text', key: it => it.grp || '(Trống)', sort: it => it.grp || '' },
-    stt: { label: 'Trạng thái', kind: 'text', key: it => sysName(it, '') || it.stt || '(Trống)', sort: it => sysName(it, '') || it.stt || '' },
+    stt: { label: 'Trạng thái', kind: 'text', key: it => domName(it) || '(Trống)', sort: it => domName(it) || '' },
     take: { label: 'Nhận lúc', kind: 'time', key: it => hourKey(it.take), sort: it => it.take || 0 },
     add: { label: 'Thêm lúc', kind: 'time', key: it => hourKey(it.add), sort: it => it.add || 0 },
     mtime: { label: 'Kiểm lúc', kind: 'time', key: it => hourKey(it.chk || it.man), sort: it => it.chk || it.man || 0 },
@@ -209,7 +214,7 @@
     hprice: { label: 'Giá', kind: 'num', key: o => COLS.price.key(o.it), sort: o => priceNum(o.it) },
     hpages: { label: 'Số trang', kind: 'num', key: o => o.x ? (o.x.n ? o.x.n + ' trang' : '—') : 'domain gốc', sort: o => o.x ? o.x.n : -1 },
     hgrp: { label: 'Nhóm', kind: 'text', key: o => o.it.grp || '(Trống)', sort: o => o.it.grp || '' },
-    hstt: { label: 'Trạng thái', kind: 'text', key: o => sysName(o.it, o.x ? o.x.s : '') || o.it.stt || '(Trống)', sort: o => sysName(o.it, o.x ? o.x.s : '') || o.it.stt || '' },
+    hstt: { label: 'Trạng thái', kind: 'text', key: o => hostName(o.it, o.x ? o.x.s : '') || '(Trống)', sort: o => hostName(o.it, o.x ? o.x.s : '') || '' },
     htake: { label: 'Nhận lúc', kind: 'time', key: o => hourKey(o.it.take), sort: o => o.it.take || 0 },
     hkind: { label: 'Dạng', kind: 'text', key: o => kindName(o.it), sort: o => kindName(o.it) },
   };
@@ -456,7 +461,7 @@
       <td style="padding:4px 8px 4px 30px;white-space:nowrap"><label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" class="dh-sck" data-k="${esc(rk)}" ${ron ? 'checked' : ''}><a href="${esc(wb('', it.d))}" target="_blank" rel="noopener" style="color:var(--t-fg);text-decoration:none;font-weight:600">${esc(it.d)}</a></label></td>
       <td></td><td></td>
       <td style="padding:4px 8px;text-align:center;color:var(--t-fg-muted);font-size:12px;white-space:nowrap">domain gốc</td>
-      <td></td><td style="padding:4px 8px">${sysBadge(it, '')}</td><td></td>
+      <td></td><td style="padding:4px 8px">${hostCell(it, '', false)}</td><td></td>
     </tr>` : '';
     const kids = rootRow + (opened ? (it.subs || []).map(x => {
       const k = it.d + '|' + x.s, son = S.ssel.has(k);
@@ -465,7 +470,7 @@
       <td style="padding:4px 8px 4px 30px;white-space:nowrap"><label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" class="dh-sck" data-k="${esc(k)}" ${son ? 'checked' : ''}><a href="${esc(wb(x.s, it.d))}" target="_blank" rel="noopener" style="color:var(--t-accent);text-decoration:none">${esc(x.s)}<span style="color:var(--t-fg-muted)">.${esc(it.d)}</span></a></label></td>
       <td></td><td></td>
       <td style="padding:4px 8px;text-align:center;color:var(--t-fg-muted);font-size:12px;white-space:nowrap">${x.n ? x.n + ' trang' : '—'}</td>
-      <td></td><td style="padding:4px 8px">${sysBadge(it, x.s)}</td><td></td>
+      <td></td><td style="padding:4px 8px">${hostCell(it, x.s, false)}</td><td></td>
     </tr>`;
     }).join('') : '');
     return `<tr data-i="${i}" class="${on ? 'dh-on' : ''}" style="border-top:1px solid var(--t-border);${on ? 'background:color-mix(in srgb,var(--t-accent) 10%,transparent)' : ''}">
@@ -1113,7 +1118,7 @@
     if (c === 'price' || c === 'hprice') return priceTxt(it);
     if (c === 'sub' || c === 'hpages') return r.s == null ? String((it.subs || []).length) : r.s ? (r.x.n ? r.x.n + ' trang' : '') : 'domain gốc';
     if (c === 'grp' || c === 'hgrp') return it.grp || '';
-    if (c === 'stt' || c === 'hstt') return (r.s == null && S.auto.includes(it.stt || '')) ? it.stt : sysName(it, r.s || '') || it.stt || '';
+    if (c === 'stt' || c === 'hstt') return r.s == null ? domName(it) : hostName(it, r.s || '');
     if (c === 'take' || c === 'htake') return when(it.take);
     if (c === 'add') return when(it.add);
     if (c === 'mtime') return when(it.chk || it.man);
@@ -1408,8 +1413,7 @@
     document.addEventListener('keydown', onKey, true);
     const tag = (f, v) => v ? `<span style="display:inline-block;max-width:150px;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:600;white-space:nowrap;border:1px solid ${tagLine(f, v)};background:${tagBg(f, v)}">${esc(v)}</span>` : '<span style="color:var(--t-fg-subtle)">—</span>';
     const pill = (col, ic, t, sub) => `<div style="line-height:1.35"><span style="display:inline-block;padding:1px 8px;border-radius:10px;border:1px solid ${col};background:color-mix(in srgb,${col} 20%,transparent);color:var(--t-fg);font-size:12px;font-weight:600;white-space:nowrap">${ic} ${esc(t)}</span>${sub ? `<div style="font-size:11px;color:var(--t-fg-muted);white-space:nowrap">${esc(sub)}</div>` : ''}</div>`;
-    const autoOf = it => S.auto.includes(it.stt || '');
-    const stOf = r => sysName(r.it, r.s) || (r.s && autoOf(r.it) ? '' : r.it.stt || '');
+    const stOf = r => hostName(r.it, r.s);
     const hk = r => hn(r.h);
     const flag = r => taken.has(hk(r)) ? 'taken' : (live.has(hk(r)) && !['used', 'pend'].includes(sysKey(r.it, r.s))) ? 'live' : '';
     const stLabel = r => { const f = flag(r); return f === 'taken' ? 'Đã chọn ở dòng khác' : f === 'live' ? S.sys.pend : stOf(r); };
@@ -1417,34 +1421,51 @@
       const f = flag(r);
       if (f === 'taken') return pill('#f2a154', '↩', 'Đã chọn ở dòng khác', 'cho ' + taken.get(hk(r)));
       if (f === 'live') return pill('#f2a154', '⏳', S.sys.pend, '→ ' + live.get(hk(r)) + ' · Đang 301');
-      return sysBadge(r.it, r.s) || tag('stt', stOf(r));
+      return sysBadge(r.it, r.s) || tag('stt', buyStt(r.it));
     };
-    const buyAt = r => r.it.buy || r.it.take || 0;
-    const busy = r => !!sysKey(r.it, r.s) || !!flag(r);
+    const buyIt = it => it.buy || it.take || 0;
+    const buyAt = r => buyIt(r.it);
+    const busy = r => ['used', 'pend'].includes(sysKey(r.it, r.s)) || !!flag(r);
     const val = (k, r) => k === 'kind' ? (r.s ? 'Subdomain' : 'Domain gốc') : k === 'dk' ? kindName(r.it) : k === 'price' ? (priceTxt(r.it) || '(Trống)') : k === 'n' ? (r.s ? (r.x.n ? r.x.n + ' trang' : '(Trống)') : 'domain gốc') : k === 'grp' ? (r.it.grp || '(Chưa có nhóm)') : k === 'stt' ? (stLabel(r) || '(Trống)') : (dm(buyAt(r)) || '(Trống)');
     const ord = (k, a, b) => k === 'price' || k === 'n' ? (parseFloat(a) || 0) - (parseFloat(b) || 0) : k === 'buy' ? (a.split('/').reverse().join('') > b.split('/').reverse().join('') ? 1 : -1) : a.localeCompare(b, 'vi');
-    const allRows = () => items.flatMap(it => [{ h: it.d, it, s: '', x: null }, ...(it.subs || []).map(x => ({ h: x.s + '.' + it.d, it, s: x.s, x }))]);
+    const allRows = () => items.flatMap(it => [{ h: it.d, it, s: '', x: null, kid: (it.subs || []).length > 0 }, ...(it.subs || []).map(x => ({ h: x.s + '.' + it.d, it, s: x.s, x }))]);
     const pass = (r, skip) => Object.entries(PK.xf).every(([k, set]) => k === skip || !set || set.has(val(k, r)));
     function list() {
       const q = PK.q.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, '');
       const m = allRows().filter(r => (!q || r.h.includes(q)) && pass(r));
-      let out = PK.free ? m.filter(r => !busy(r)) : m;
+      const out = PK.free ? m.filter(r => !busy(r)) : m;
+      let its = items.slice();
       if (PK.sort) {
         const dir = PK.sort === 'new' ? -1 : 1;
-        out = out.map((r, i) => [r, i]).sort((a, b) => ((buyAt(a[0]) - buyAt(b[0])) * dir) || (a[1] - b[1])).map(x => x[0]);
+        its = its.map((it, i) => [it, i]).sort((a, b) => ((buyIt(a[0]) - buyIt(b[0])) * dir) || (a[1] - b[1])).map(x => x[0]);
       }
-      return { out, hid: m.length - out.length };
+      const by = new Map();
+      out.forEach(r => { if (!by.has(r.it)) by.set(r.it, []); by.get(r.it).push(r); });
+      const view = [];
+      its.forEach(it => { const L = by.get(it); if (!L) return; if ((it.subs || []).length) view.push({ hdr: true, it }); view.push(...L); });
+      return { out: view.filter(r => !r.hdr), view, hid: m.length - out.length };
     }
+    const hdrRow = it => {
+      const hs = ['', ...(it.subs || []).map(x => x.s)], nu = hs.filter(h => sysKey(it, h)).length;
+      return `<tr class="pk-hdr" title="${esc(it.d)} có ${hs.length - 1} sub — chọn gốc hoặc sub ở các dòng bên dưới" style="border-top:1px solid var(--t-border);background:var(--t-subtle);cursor:default">
+        <td style="padding:6px 8px;white-space:nowrap;font-weight:700">${esc(it.d)}</td>
+        <td style="padding:6px 8px">${kindTag(it)}</td>
+        <td style="padding:6px 8px;white-space:nowrap">${esc(priceTxt(it))}</td>
+        <td style="padding:6px 8px;white-space:nowrap;color:var(--t-fg-muted);font-size:12px">${hs.length - 1} sub</td>
+        <td style="padding:6px 8px">${tag('grp', it.grp || '')}</td>
+        <td style="padding:6px 8px">${tag('stt', domName(it))}${nu ? `<div style="font-size:11px;color:var(--t-fg-muted);margin-top:2px">${nu}/${hs.length} URL đã dùng</div>` : ''}</td>
+        <td style="padding:6px 8px;white-space:nowrap;color:var(--t-fg-muted);font-size:11px">${esc(dm(buyIt(it)) || '—')}</td></tr>`;
+    };
     function drawPick() {
-      const { out, hid } = list();
+      const { out, view, hid } = list();
       rows = out;
       const cap = 1000;
       const nf = Object.values(PK.xf).filter(Boolean).length;
       $('#dhPickInfo').textContent = `${out.length} URL${out.length > cap ? ` (hiện ${cap} dòng đầu)` : ''}${nf ? ` · đang lọc ${nf} cột` : ''}${hid ? ` · đang ẩn ${hid} URL đang dùng / đang lên lệnh / đã chọn` : ''} · ${multi ? 'bấm từng dòng để chọn / bỏ chọn' : 'bấm vào 1 dòng để chọn'}`;
       $('#dhPickClr').style.display = nf || PK.sort ? '' : 'none';
       ov.querySelectorAll('[data-pkc]').forEach(b => b.classList.toggle('on', !!PK.xf[b.dataset.pkc] || (b.dataset.pkc === 'buy' && !!PK.sort)));
-      $('#dhPickBody').innerHTML = out.slice(0, cap).map(r => `<tr data-h="${esc(r.h)}" tabindex="0" title="${multi ? 'Chọn / bỏ chọn' : 'Chọn'} ${esc(r.h)}" style="border-top:1px solid var(--t-border)${busy(r) ? ';opacity:.6' : ''}${chosen.includes(r.h) ? ';background:color-mix(in srgb,#238636 24%,transparent)' : ''}">
-        <td style="padding:6px 8px;white-space:nowrap;${r.s ? 'padding-left:24px' : 'font-weight:600'}">${r.s ? `<span style="color:var(--t-accent)">${esc(r.s)}</span><span style="color:var(--t-fg-muted)">.${esc(r.it.d)}</span>` : esc(r.h)}${chosen.includes(r.h) ? `<span style="margin-left:8px;padding:1px 7px;border-radius:10px;background:#238636;color:#fff;font-size:11px;font-weight:600">✓ ${chosen.indexOf(r.h) + 1} → ${esc(labs[chosen.indexOf(r.h)] || '')}</span>` : ''}</td>
+      $('#dhPickBody').innerHTML = view.slice(0, cap).map(r => r.hdr ? hdrRow(r.it) : `<tr data-h="${esc(r.h)}" tabindex="0" title="${multi ? 'Chọn / bỏ chọn' : 'Chọn'} ${esc(r.h)}" style="border-top:1px solid var(--t-border)${busy(r) ? ';opacity:.6' : ''}${chosen.includes(r.h) ? ';background:color-mix(in srgb,#238636 24%,transparent)' : ''}">
+        <td style="padding:6px 8px;white-space:nowrap;${r.s || r.kid ? 'padding-left:24px' : 'font-weight:600'}">${r.s ? `<span style="color:var(--t-accent)">${esc(r.s)}</span><span style="color:var(--t-fg-muted)">.${esc(r.it.d)}</span>` : r.kid ? `${esc(r.h)}<span style="color:var(--t-fg-muted);font-size:11px"> · gốc</span>` : esc(r.h)}${chosen.includes(r.h) ? `<span style="margin-left:8px;padding:1px 7px;border-radius:10px;background:#238636;color:#fff;font-size:11px;font-weight:600">✓ ${chosen.indexOf(r.h) + 1} → ${esc(labs[chosen.indexOf(r.h)] || '')}</span>` : ''}</td>
         <td style="padding:6px 8px">${kindTag(r.it)}</td>
         <td style="padding:6px 8px;white-space:nowrap">${esc(priceTxt(r.it))}</td>
         <td style="padding:6px 8px;white-space:nowrap;color:var(--t-fg-muted);font-size:12px">${r.s ? (r.x.n ? r.x.n + ' trang' : '—') : 'domain gốc'}</td>
