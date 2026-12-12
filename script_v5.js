@@ -1495,6 +1495,7 @@ function saveAppData(){
 }
 
 function fbPayload(ts){
+  wstIdxFixKeys();
   return {
     tasks, taskOrder: tasks.map(t=>t.id),
     deletedTasks, links, linkCategories,
@@ -18039,9 +18040,23 @@ let _wstIdxRun = null;
 
 function wstIdxKey(h) { return wst301HostOnly(h).toLowerCase().replace(/^www\./, ''); }
 
+function wstIdxSk(k) { return String(k).replace(/[.#$\/\[\]]/g, ','); }
+
+function wstIdxFixKeys() {
+  const m = typeof _settings === 'object' && _settings && _settings.idxHost;
+  if (!m || typeof m !== 'object') return;
+  Object.keys(m).forEach(k => {
+    const sk = wstIdxSk(k);
+    if (sk === k) return;
+    m[sk] = Array.isArray(m[sk]) && m[sk].length >= (m[k] || []).length ? m[sk] : m[k];
+    delete m[k];
+  });
+}
+
 function wstIdxHist(h) {
   const m = (typeof _settings === 'object' && _settings && _settings.idxHost) || {};
-  return m[wstIdxKey(h)] || [];
+  const k = wstIdxKey(h);
+  return m[wstIdxSk(k)] || m[k] || [];
 }
 
 function wstIdxLinks(k, x) { return (x.links || []).map(u => u[0] === '/' ? 'https://' + k + u : u); }
@@ -18099,8 +18114,8 @@ function wstIdxOpen(k) {
   const box = wstIdxOv();
   box.innerHTML = wstIdxHead(k, '🔎 Check index')
     + '<div style="padding:14px 16px;overflow:auto;font-size:13px">'
-    + '<div style="color:var(--t-fg-muted);line-height:1.5">Tìm <b>site:' + wst301Esc(k) + '</b> trên Google, lấy tối đa 100 link đang index, xem trang chủ có trong đó không. Kết quả lưu theo ngày để so sánh.</div>'
-    + NTH.srcBox('idxh', 'Serper: 1 lượt lấy 100 kết quả (trừ credit theo Serper báo, còn ' + wtSerperCredits + ' credit). Tiện ích: tìm Google thật trên máy đã chọn, lật tối đa 10 trang, hết kết quả thì dừng sớm, không tốn credit.')
+    + '<div style="color:var(--t-fg-muted);line-height:1.5">Tìm <b>site:' + wst301Esc(k) + '</b> trên Google, chỉ lấy kết quả trang 1 (tối đa 10 link), xem trang chủ có trong đó không. Kết quả lưu theo ngày để so sánh.</div>'
+    + NTH.srcBox('idxh', 'Serper: 1 lượt lấy trang 1 (1 credit, còn ' + wtSerperCredits + ' credit). Tiện ích: tìm Google thật trên máy đã chọn, chỉ trang 1, không tốn credit.')
     + '<div id="wstIdxHMsg" style="margin-top:10px;font-size:12px;color:var(--t-fg-muted)"></div></div>'
     + '<div style="padding:12px 16px;border-top:1px solid var(--t-border);display:flex;justify-content:flex-end;gap:8px" id="wstIdxHFoot">'
     + (wstIdxHist(k).length ? '<button class="btn btn-outline" style="margin-right:auto" onclick="wstIdxReport(\'' + wst301Esc(k) + '\')">📊 Xem báo cáo cũ</button>' : '')
@@ -18110,12 +18125,12 @@ function wstIdxOpen(k) {
 
 async function wstIdxFetch(k, src, onProg, isCancel) {
   if (src.mode === 'ext') {
-    const r = await NTH.serp(src.wid, { q: 'site:' + k, pages: 10 }, onProg, isCancel);
+    const r = await NTH.serp(src.wid, { q: 'site:' + k, pages: 1 }, onProg, isCancel);
     if (r.error) return { error: r.error };
     return { links: r.items.map(x => x.url) };
   }
   if (!wtApiKey) return { error: 'Chưa có Serper API Key' };
-  const res = await fetch('https://google.serper.dev/search', { method: 'POST', headers: { 'X-API-KEY': wtApiKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ q: 'site:' + k, gl: 'vn', hl: 'vi', num: 100 }) });
+  const res = await fetch('https://google.serper.dev/search', { method: 'POST', headers: { 'X-API-KEY': wtApiKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ q: 'site:' + k, gl: 'vn', hl: 'vi', num: 10 }) });
   const data = await res.json().catch(() => ({}));
   if (data.message === 'Unauthorized.' || data.statusCode === 403 || res.status === 403) return { error: 'API Key sai hoặc hết lượt!' };
   if (!res.ok) return { error: 'Serper lỗi (mã ' + res.status + ')' };
@@ -18147,10 +18162,12 @@ async function wstIdxStart(k) {
   const seen = new Set(), links = [];
   r.links.forEach(u => { const p = _wstPageKey(u); if (!p || seen.has(p)) return; const hh = p.split('/')[0]; if (hh !== k && !hh.endsWith('.' + k)) return; seen.add(p); links.push(String(u).trim()); });
   const hk = _wstPageKey(k);
-  const rec = { at: Date.now(), by: src.mode === 'ext' ? 'ext' : 'serper', lab: src.mode === 'ext' ? (src.label || '') : '', n: Math.min(links.length, 100), more: links.length >= 100, home: links.some(u => _wstPageKey(u) === hk), links: links.slice(0, 100).map(u => { const m = /^https?:\/\/(?:www\.)?([^/?#]+)(.*)$/i.exec(u); return m && m[1].toLowerCase() === k ? (m[2] || '/') : u; }) };
+  const rec = { at: Date.now(), by: src.mode === 'ext' ? 'ext' : 'serper', lab: src.mode === 'ext' ? (src.label || '') : '', n: links.length, more: links.length >= 10, p1: 1, home: links.some(u => _wstPageKey(u) === hk), links: links.slice(0, 100).map(u => { const m = /^https?:\/\/(?:www\.)?([^/?#]+)(.*)$/i.exec(u); return m && m[1].toLowerCase() === k ? (m[2] || '/') : u; }) };
   if (typeof _settings === 'object' && _settings) {
     const m = _settings.idxHost && typeof _settings.idxHost === 'object' ? _settings.idxHost : (_settings.idxHost = {});
-    const H = Array.isArray(m[k]) ? m[k] : (m[k] = []);
+    wstIdxFixKeys();
+    const sk = wstIdxSk(k);
+    const H = Array.isArray(m[sk]) ? m[sk] : (m[sk] = []);
     H.push(rec);
     if (H.length > WST_IDX_KEEP) H.splice(0, H.length - WST_IDX_KEEP);
     try { localStorage.setItem('wt_settings', JSON.stringify(_settings)); } catch (e) {}
@@ -18163,6 +18180,7 @@ async function wstIdxStart(k) {
 function wstIdxDiff(k, H, i) {
   const cur = wstIdxLinks(k, H[i]), prev = H[i - 1] ? wstIdxLinks(k, H[i - 1]) : null;
   if (!prev) return null;
+  if (!H[i].p1 !== !H[i - 1].p1) return { add: [], lost: [], skip: true };
   const a = new Set(prev.map(_wstPageKey)), b = new Set(cur.map(_wstPageKey));
   return { add: cur.filter(u => !a.has(_wstPageKey(u))), lost: prev.filter(u => !b.has(_wstPageKey(u))) };
 }
@@ -18180,7 +18198,7 @@ function wstIdxReport(k, sel) {
       + '<td style="padding:6px 8px;color:var(--t-fg-muted)">' + (x.by === 'ext' ? '🤖 ' + E(x.lab || 'tiện ích') : 'Serper') + '</td>'
       + '<td style="padding:6px 8px;text-align:right;font-weight:700">' + x.n + (x.more ? '+' : '') + '</td>'
       + '<td style="padding:6px 8px;text-align:center;color:' + (x.home ? '#3fb950' : '#f85149') + '">' + (x.home ? '✓ có' : '✗ không') + '</td>'
-      + '<td style="padding:6px 8px;white-space:nowrap">' + (d ? '<span style="color:#3fb950">+' + d.add.length + '</span> / <span style="color:#f85149">−' + d.lost.length + '</span>' : '<span style="color:var(--t-fg-muted)">lần đầu</span>') + '</td></tr>';
+      + '<td style="padding:6px 8px;white-space:nowrap">' + (d && d.skip ? '<span style="color:var(--t-fg-muted)" title="Lần trước lấy tới 100 link, lần này chỉ trang 1 — không so">—</span>' : d ? '<span style="color:#3fb950">+' + d.add.length + '</span> / <span style="color:#f85149">−' + d.lost.length + '</span>' : '<span style="color:var(--t-fg-muted)">lần đầu</span>') + '</td></tr>';
   }).join('');
   const cur = H[idx], d = wstIdxDiff(k, H, idx), curL = wstIdxLinks(k, cur);
   const addK = new Set(d ? d.add.map(_wstPageKey) : []);
