@@ -643,9 +643,11 @@ tr.bud-can>td.r{text-decoration:line-through}
       const v = sel.value;
       let why = '';
       if (NEEDWHY(v)) { why = await askWhy(o, v === stOf(o) ? o.stWhy : '', v); if (why == null) { sel.value = stOf(o); sel.style.cssText = stStyle(stOf(o)); return; } }
+      let acc = [];
+      if (v === 'done' && stOf(o) !== 'done' && !(o.acc || []).length) { acc = await askAcc(o); if (acc == null) { sel.value = stOf(o); sel.style.cssText = stStyle(stOf(o)); return; } }
       sel.disabled = true;
       try {
-        const r = await api('/api/budget/order-st', { id: o.id, st: v, why });
+        const r = await api('/api/budget/order-st', { id: o.id, st: v, why, acc });
         Object.assign(o, r.order);
         if (!NEEDWHY(v)) delete o.stWhy;
         say('✓ ' + TN[o.type].n + (o.ncc ? ' · ' + o.ncc : '') + ' → ' + SN[v].n);
@@ -685,6 +687,27 @@ tr.bud-can>td.r{text-decoration:line-through}
       const fin = v => { if (done) return; done = true; d.remove(); res(v); };
       d.querySelector('[data-x="no"]').onclick = () => fin(null);
       d.querySelector('[data-x="ok"]').onclick = () => { const v = ta.value.trim(); if (!v) { d.querySelector('[data-k="err"]').textContent = 'Nhập lý do'; ta.focus(); return; } fin(v); };
+      ta.onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) d.querySelector('[data-x="ok"]').click(); };
+      new MutationObserver((_, mo) => { if (!document.body.contains(d)) { mo.disconnect(); fin(null); } }).observe(document.body, { childList: true });
+      setTimeout(() => ta.focus(), 20);
+    });
+  }
+  function askAcc(o) {
+    return new Promise(res => {
+      const d = ov('budAccOv', 480, '<h3>Done — link nghiệm thu</h3><div class="bud-m bud-s">' + esc(TN[o.type].n + (o.ncc ? ' · ' + o.ncc : '') + ' · ' + fv(o.vnd) + ' · ' + dmy(o.date)) + '</div><label class="f">Link nghiệm thu (mỗi dòng 1 link) — bắt buộc để chuyển Done</label><textarea class="f" data-k="acc" rows="3" placeholder="vd: https://baoX.com/bai-viet-da-dang · link sheet báo cáo entity" style="font-family:inherit"></textarea><div class="err" data-k="err"></div><div class="end"><button class="bud-btn" data-x="no">Hủy</button><button class="bud-btn pri" data-x="ok">Lưu</button></div>');
+      d.style.zIndex = 100040;
+      const ta = d.querySelector('[data-k="acc"]'), er = d.querySelector('[data-k="err"]');
+      let done = false;
+      const fin = v => { if (done) return; done = true; d.remove(); res(v); };
+      d.querySelector('[data-x="no"]').onclick = () => fin(null);
+      d.querySelector('[data-x="ok"]').onclick = () => {
+        const L = [...new Set(accList(ta.value))];
+        if (!L.length) { er.textContent = '⚠️ Nhập ít nhất 1 link nghiệm thu'; ta.focus(); return; }
+        const bad = accBad(L);
+        if (bad.length) { er.textContent = '⚠️ Link không hợp lệ: ' + bad.join(' · '); ta.focus(); return; }
+        if (L.length > 30) { er.textContent = '⚠️ Tối đa 30 link nghiệm thu mỗi đơn'; ta.focus(); return; }
+        fin(L);
+      };
       ta.onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) d.querySelector('[data-x="ok"]').click(); };
       new MutationObserver((_, mo) => { if (!document.body.contains(d)) { mo.disconnect(); fin(null); } }).observe(document.body, { childList: true });
       setTimeout(() => ta.focus(), 20);
@@ -1281,6 +1304,7 @@ tr.bud-can>td.r{text-decoration:line-through}
       const st = q('st').value, why = q('stWhy').value.trim();
       if (!st) { err.textContent = '⚠️ Chưa chọn trạng thái đơn'; q('st').style.borderColor = 'var(--t-danger)'; q('st').focus(); return; }
       if (NEEDWHY(st) && !why) { err.textContent = whyErr(st); q('stWhy').focus(); return; }
+      if (st === 'done' && !list.every(x => (x.acc || []).length)) { err.textContent = '⚠️ Đơn Done phải có link nghiệm thu — bấm "' + (a.fromForm ? '← Quay lại sửa' : '✎ Sửa chi tiết') + '" để nhập'; return; }
       const manF = Object.keys(chg).filter(k => chg[k]).map(k => k === 'web' ? 'wids' : k);
       const L = list.map(x => Object.assign({}, x, { st, stWhy: NEEDWHY(st) ? why : '', qh: { src: qhSnap(pre), man: manF, log: [] } }));
       const btn = o.querySelector('[data-x="ok"]');
@@ -1362,7 +1386,7 @@ tr.bud-can>td.r{text-decoration:line-through}
         + '<div data-k="whybox" style="' + (NEEDWHY(st0) ? '' : 'display:none') + '"><label class="f" data-k="whylab">' + whyLab(st0) + '</label><input class="f" data-k="stWhy" maxlength="500" placeholder="vd: link sai anchor, đặt trùng đơn…" value="' + esc(old && old.stWhy || pre && pre.stWhy || '') + '"></div>'
         + '<div class="g2" style="grid-template-columns:1fr 2.6fr"><div><label class="f">Mã đơn</label><input class="f" data-k="code" maxlength="60" placeholder="vd: 101, DH-2611…" value="' + esc(!ren && base.code || '') + '"></div>'
         + '<div><label class="f">Ghi chú / nội dung đơn</label><input class="f" data-k="note" maxlength="500" placeholder="vd: 120 entity, 3 bài DR40…" value="' + esc(base.note || '') + '"></div></div>'
-        + '<label class="f">Link nghiệm thu (mỗi dòng 1 link)</label><textarea class="f" data-k="acc" rows="2" placeholder="vd: https://baoX.com/bai-viet-da-dang · link sheet báo cáo entity" style="font-family:inherit;resize:vertical">' + esc(!ren && old && Array.isArray(old.acc) ? old.acc.join('\n') : pre && pre.acc.length ? pre.acc.join('\n') : '') + '</textarea>'
+        + '<label class="f">Link nghiệm thu (mỗi dòng 1 link · bắt buộc khi Done)</label><textarea class="f" data-k="acc" rows="2" placeholder="vd: https://baoX.com/bai-viet-da-dang · link sheet báo cáo entity" style="font-family:inherit;resize:vertical">' + esc(!ren && old && Array.isArray(old.acc) ? old.acc.join('\n') : pre && pre.acc.length ? pre.acc.join('\n') : '') + '</textarea>'
         + '<div class="err" data-k="err"></div>'
         + '<div class="end"><button class="bud-btn" data-x="no">Hủy</button><button class="bud-btn pri" data-x="ok">' + (pre ? 'Xem lại trước khi import →' : 'Lưu đơn') + '</button></div>');
       const q = k => o.querySelector('[data-k="' + k + '"]');
@@ -1444,6 +1468,7 @@ tr.bud-can>td.r{text-decoration:line-through}
         const accB = accBad(body.acc);
         if (accB.length) { errBox.textContent = '⚠️ Link nghiệm thu không hợp lệ (mỗi dòng 1 link): ' + accB.map(x => x.replace(/^https:\/\//, '')).join(' · '); q('acc').style.borderColor = 'var(--t-danger)'; q('acc').focus(); return; }
         if (body.acc.length > 30) { errBox.textContent = '⚠️ Tối đa 30 link nghiệm thu mỗi đơn'; q('acc').focus(); return; }
+        if (body.st === 'done' && !body.acc.length && !(old && stOf(old) === 'done')) { errBox.textContent = '⚠️ Đơn Done phải nhập link nghiệm thu'; q('acc').style.borderColor = 'var(--t-danger)'; q('acc').focus(); return; }
         if (body.type === 'textlink') { body.from = q('from').value; body.to = q('to').value; }
         if (ren) body.renewOf = ren.id;
         else if (old && old.renewOf) body.renewOf = old.renewOf;
@@ -1505,7 +1530,7 @@ tr.bud-can>td.r{text-decoration:line-through}
 
   function orderList(f) {
     ensure().then(() => {
-      let type = '', tlOnly = !!f.tl, noRow = !!f.norow, qtxt = '', all = !!f.tl || !!f.all, stf = f.st || '', wid = f.wid || 0;
+      let type = '', tlOnly = !!f.tl, noRow = !!f.norow, qtxt = '', all = f.all !== false, stf = f.st || '', wid = f.wid || 0;
       const wRow = () => wid ? websites.find(x => x.id === wid) : null;
       const o = ov('budListOv', 980, '');
       const box = o.querySelector('.bud-dlg');
