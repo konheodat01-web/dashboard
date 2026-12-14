@@ -1349,7 +1349,8 @@
     });
   }
 
-  const PK = { q: '', free: true, sort: '', xf: DEF_GRP ? { grp: new Set([DEF_GRP]) } : {} };
+  const PK = { q: '', free: true, sort: '', only: '', xf: DEF_GRP ? { grp: new Set([DEF_GRP]) } : {} };
+  try { const v = localStorage.getItem('dhPickOnly'); if (['root', 'sub'].includes(v)) PK.only = v; } catch (e) {}
   const PK_COLS = [['kind', 'URL'], ['dk', 'Loại domain'], ['price', 'Giá'], ['n', 'Số trang'], ['grp', 'Nhóm'], ['stt', 'Trạng thái'], ['buy', 'Ngày mua']];
   window.dhPick = async function (onPick, opt) {
     const old = document.getElementById('dhPickOv');
@@ -1371,6 +1372,7 @@
         <div style="display:flex;align-items:center;gap:10px"><b style="font-size:15px;flex:1">✅ Kho của tôi · ${multi ? `chọn nhanh ${multi} URL đích` : 'chọn URL đích'}</b><button type="button" data-pk="x" title="Đóng" style="${btn('padding:4px 10px')}">✕</button></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12px">
           <input id="dhPickQ" placeholder="Tìm domain / subdomain…" style="${inp};flex:1;min-width:180px">
+          <span id="dhPickOnly" style="display:inline-flex;border:1px solid var(--t-border);border-radius:7px;overflow:hidden">${[['', '🌳 Gốc + sub'], ['root', '🏠 Chỉ gốc'], ['sub', '🔗 Chỉ sub']].map(([k, l]) => `<button type="button" data-only="${k}" style="${btn('border:0;border-radius:0;padding:5px 10px')}">${l}</button>`).join('')}</span>
           <select id="dhPickSort" style="${inp}"><option value="">Sắp xếp: mặc định</option><option value="new">Ngày mua: gần nhất trước</option><option value="old">Ngày mua: cũ nhất trước</option></select>
           <label style="display:inline-flex;gap:5px;align-items:center;cursor:pointer;white-space:nowrap"><input type="checkbox" id="dhPickFree"> Ẩn URL đang dùng / đang lên lệnh / đã chọn</label>
           <button type="button" id="dhPickClr" style="${btn('padding:4px 10px;font-size:12px;display:none')}">✕ Xoá mọi lọc</button>
@@ -1429,10 +1431,11 @@
     const val = (k, r) => k === 'kind' ? (r.s ? 'Subdomain' : 'Domain gốc') : k === 'dk' ? kindName(r.it) : k === 'price' ? (priceTxt(r.it) || '(Trống)') : k === 'n' ? (r.s ? (r.x.n ? r.x.n + ' trang' : '(Trống)') : 'domain gốc') : k === 'grp' ? (r.it.grp || '(Chưa có nhóm)') : k === 'stt' ? (stLabel(r) || '(Trống)') : (dm(buyAt(r)) || '(Trống)');
     const ord = (k, a, b) => k === 'price' || k === 'n' ? (parseFloat(a) || 0) - (parseFloat(b) || 0) : k === 'buy' ? (a.split('/').reverse().join('') > b.split('/').reverse().join('') ? 1 : -1) : a.localeCompare(b, 'vi');
     const allRows = () => items.flatMap(it => [{ h: it.d, it, s: '', x: null, kid: (it.subs || []).length > 0 }, ...(it.subs || []).map(x => ({ h: x.s + '.' + it.d, it, s: x.s, x }))]);
+    const inOnly = r => !PK.only || (PK.only === 'sub' ? !!r.s : !r.s);
     const pass = (r, skip) => Object.entries(PK.xf).every(([k, set]) => k === skip || !set || set.has(val(k, r)));
     function list() {
       const q = PK.q.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, '');
-      const m = allRows().filter(r => (!q || r.h.includes(q)) && pass(r));
+      const m = allRows().filter(r => inOnly(r) && (!q || r.h.includes(q)) && pass(r));
       const out = PK.free ? m.filter(r => !busy(r)) : m;
       let its = items.slice();
       if (PK.sort) {
@@ -1442,7 +1445,7 @@
       const by = new Map();
       out.forEach(r => { if (!by.has(r.it)) by.set(r.it, []); by.get(r.it).push(r); });
       const view = [];
-      its.forEach(it => { const L = by.get(it); if (!L) return; if ((it.subs || []).length) view.push({ hdr: true, it }); view.push(...L); });
+      its.forEach(it => { const L = by.get(it); if (!L) return; if (!PK.only && (it.subs || []).length) view.push({ hdr: true, it }); view.push(...L); });
       return { out: view.filter(r => !r.hdr), view, hid: m.length - out.length };
     }
     const hdrRow = it => {
@@ -1463,9 +1466,10 @@
       const nf = Object.values(PK.xf).filter(Boolean).length;
       $('#dhPickInfo').textContent = `${out.length} URL${out.length > cap ? ` (hiện ${cap} dòng đầu)` : ''}${nf ? ` · đang lọc ${nf} cột` : ''}${hid ? ` · đang ẩn ${hid} URL đang dùng / đang lên lệnh / đã chọn` : ''} · ${multi ? 'bấm từng dòng để chọn / bỏ chọn' : 'bấm vào 1 dòng để chọn'}`;
       $('#dhPickClr').style.display = nf || PK.sort ? '' : 'none';
+      ov.querySelectorAll('[data-only]').forEach(b => { const on = b.dataset.only === PK.only; b.style.cssText = btn('border:0;border-radius:0;padding:5px 10px;' + (on ? pri : '')); });
       ov.querySelectorAll('[data-pkc]').forEach(b => b.classList.toggle('on', !!PK.xf[b.dataset.pkc] || (b.dataset.pkc === 'buy' && !!PK.sort)));
       $('#dhPickBody').innerHTML = view.slice(0, cap).map(r => r.hdr ? hdrRow(r.it) : `<tr data-h="${esc(r.h)}" tabindex="0" title="${multi ? 'Chọn / bỏ chọn' : 'Chọn'} ${esc(r.h)}" style="border-top:1px solid var(--t-border)${busy(r) ? ';opacity:.6' : ''}${chosen.includes(r.h) ? ';background:color-mix(in srgb,#238636 24%,transparent)' : ''}">
-        <td style="padding:6px 8px;white-space:nowrap;${r.s || r.kid ? 'padding-left:24px' : 'font-weight:600'}">${r.s ? `<span style="color:var(--t-accent)">${esc(r.s)}</span><span style="color:var(--t-fg-muted)">.${esc(r.it.d)}</span>` : r.kid ? `${esc(r.h)}<span style="color:var(--t-fg-muted);font-size:11px"> · gốc</span>` : esc(r.h)}${chosen.includes(r.h) ? `<span style="margin-left:8px;padding:1px 7px;border-radius:10px;background:#238636;color:#fff;font-size:11px;font-weight:600">✓ ${chosen.indexOf(r.h) + 1} → ${esc(labs[chosen.indexOf(r.h)] || '')}</span>` : ''}</td>
+        <td style="padding:6px 8px;white-space:nowrap;${PK.only ? (r.s ? '' : 'font-weight:600') : r.s || r.kid ? 'padding-left:24px' : 'font-weight:600'}">${r.s ? `<span style="color:var(--t-accent)">${esc(r.s)}</span><span style="color:var(--t-fg-muted)">.${esc(r.it.d)}</span>` : r.kid && !PK.only ? `${esc(r.h)}<span style="color:var(--t-fg-muted);font-size:11px"> · gốc</span>` : esc(r.h)}${chosen.includes(r.h) ? `<span style="margin-left:8px;padding:1px 7px;border-radius:10px;background:#238636;color:#fff;font-size:11px;font-weight:600">✓ ${chosen.indexOf(r.h) + 1} → ${esc(labs[chosen.indexOf(r.h)] || '')}</span>` : ''}</td>
         <td style="padding:6px 8px">${kindTag(r.it)}</td>
         <td style="padding:6px 8px;white-space:nowrap">${esc(priceTxt(r.it))}</td>
         <td style="padding:6px 8px;white-space:nowrap;color:var(--t-fg-muted);font-size:12px">${r.s ? (r.x.n ? r.x.n + ' trang' : '—') : 'domain gốc'}</td>
@@ -1477,7 +1481,7 @@
     function popOpen(k, b) {
       popClose();
       const q0 = PK.q.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, '');
-      const base = allRows().filter(r => (!q0 || r.h.includes(q0)) && pass(r, k) && (!PK.free || !busy(r)));
+      const base = allRows().filter(r => inOnly(r) && (!q0 || r.h.includes(q0)) && pass(r, k) && (!PK.free || !busy(r)));
       const cnt = new Map();
       base.forEach(r => { const v = val(k, r); cnt.set(v, (cnt.get(v) || 0) + 1); });
       (PK.xf[k] ? [...PK.xf[k]] : []).forEach(v => { if (!cnt.has(v)) cnt.set(v, 0); });
@@ -1529,6 +1533,7 @@
     $('#dhPickFree').checked = PK.free;
     $('#dhPickQ').addEventListener('input', e => { PK.q = e.target.value; drawPick(); });
     $('#dhPickSort').addEventListener('change', e => { PK.sort = e.target.value; drawPick(); });
+    $('#dhPickOnly').addEventListener('click', e => { const b = e.target.closest('[data-only]'); if (!b) return; PK.only = b.dataset.only; try { localStorage.setItem('dhPickOnly', PK.only); } catch (er) {} popClose(); drawPick(); });
     $('#dhPickFree').addEventListener('change', e => { PK.free = e.target.checked; drawPick(); });
     if (multi) {
       $('#dhPickNone').addEventListener('click', () => { chosen.length = 0; warnMsg = ''; drawPick(); });
