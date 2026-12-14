@@ -289,6 +289,15 @@
 .bud-dlg .r{text-align:right}.bud-dlg .c{text-align:center}
 .bud-dlg .err{color:var(--t-danger);font-size:12px;min-height:16px;margin-top:6px}
 .bud-chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.bud-xb{background:none;border:1px solid transparent;border-radius:4px;color:var(--t-fg-muted);cursor:pointer;padding:0 4px;margin-left:4px;font-size:11px;line-height:16px;font-family:inherit}
+.bud-xb:hover{border-color:var(--t-border);color:var(--t-fg)}
+.bud-xb.on{background:var(--t-accent);color:#fff}
+.bud-xp{position:absolute;z-index:5;width:270px;background:var(--t-subtle);border:1px solid var(--t-border);border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.5);padding:8px;font-size:12px;display:flex;flex-direction:column;gap:6px;font-weight:400;text-align:left}
+.bud-xp label{display:flex;align-items:center;gap:6px;padding:2px 4px;border-radius:4px;cursor:pointer;white-space:nowrap}
+.bud-xp label:hover{background:var(--t-muted)}
+.bud-xp .bud-xs{display:flex;flex-direction:column;gap:2px;border-bottom:1px solid var(--t-border);padding-bottom:6px}
+.bud-xp .bud-xl{max-height:240px;overflow:auto;display:flex;flex-direction:column}
+.bud-xp input.f{padding:5px 8px;border:1px solid var(--t-border);border-radius:6px;background:var(--t-canvas);color:var(--t-fg);font-size:12px}
 .bud-chips button{border:1px solid var(--t-border)!important;background:var(--t-subtle)!important;color:var(--t-fg-muted)!important;border-radius:12px!important;padding:2px 10px!important;font-size:12px;cursor:pointer}
 .bud-chips button.on{background:var(--t-accent)!important;border-color:var(--t-accent)!important;color:#fff!important}
 .bud-pk{position:relative}
@@ -615,9 +624,11 @@ tr.bud-can>td.r{text-decoration:line-through}
     return on;
   }
 
-  function itemsTable(items, actions) {
-    if (!items.length) return '<div class="bud-m" style="padding:14px;text-align:center">Chưa có khoản nào</div>';
-    return '<table><colgroup><col style="width:8%"><col style="width:11%"><col style="width:27%"><col style="width:15%"><col style="width:12%"><col style="width:14%"><col style="width:13%"></colgroup><thead><tr><th>Ngày</th><th>Loại</th><th>Đối tác · nội dung · web</th><th>Trạng thái</th><th>Hạn</th><th class="r">VND / USDT</th><th></th></tr></thead><tbody>'
+  function itemsTable(items, actions, hd) {
+    if (!items.length && !hd) return '<div class="bud-m" style="padding:14px;text-align:center">Chưa có khoản nào</div>';
+    const h = k => hd ? hd(k) : '';
+    return '<table><colgroup><col style="width:8%"><col style="width:11%"><col style="width:27%"><col style="width:15%"><col style="width:12%"><col style="width:14%"><col style="width:13%"></colgroup><thead><tr><th>Ngày' + h('date') + '</th><th>Loại' + h('type') + '</th><th>Đối tác' + h('ncc') + ' · nội dung · web' + h('web') + '</th><th>Trạng thái' + h('st') + '</th><th>Hạn' + h('exp') + '</th><th class="r">VND / USDT' + h('amt') + '</th><th></th></tr></thead><tbody>'
+      + (items.length ? '' : '<tr><td colspan="7" class="bud-m" style="padding:14px;text-align:center">Không có đơn nào khớp bộ lọc</td></tr>')
       + items.map(it => {
         if (it.kind === 'dom') {
           const x = it.x;
@@ -1530,7 +1541,57 @@ tr.bud-can>td.r{text-decoration:line-through}
 
   function orderList(f) {
     ensure().then(() => {
-      let type = '', tlOnly = !!f.tl, noRow = !!f.norow, qtxt = '', all = f.all !== false, stf = f.st || '', wid = f.wid || 0;
+      let type = '', tlOnly = !!f.tl, noRow = !!f.norow, qtxt = '', all = f.all !== false, stf = f.st || '', wid = f.wid || 0, xf = {}, so = null;
+      const XC = { date: 'Ngày', type: 'Loại', ncc: 'Đối tác', web: 'Web', st: 'Trạng thái', exp: 'Hạn', amt: 'VND / USDT' };
+      const EXP = { renewed: 'Đã gia hạn', expired: 'Đã hết hạn', soon: 'Sắp hết hạn (≤ 7 ngày)', ok: 'Còn hạn' };
+      const xv = (k, x) => k === 'date' ? x.date.slice(0, 7) : k === 'type' ? TN[x.type].n : k === 'ncc' ? (x.ncc || '(Trống)') : k === 'web' ? orderWsText(x) : k === 'st' ? SN[stOf(x)].n : k === 'exp' ? (x.type === 'textlink' ? EXP[tlState(x).k] : '(Không có hạn)') : (x.seoOld ? 'SEO cũ (0đ)' : fv(x.vnd));
+      const xl = (k, v) => k === 'date' ? 'Tháng ' + v.slice(5, 7) + '/' + v.slice(0, 4) : v;
+      const xs = (k, x) => k === 'date' ? x.date + String(x.id).padStart(15, '0') : k === 'st' ? STS.findIndex(t => t.k === stOf(x)) : k === 'exp' ? (x.type === 'textlink' ? x.to : '') : k === 'amt' ? (x.seoOld ? 0 : x.vnd) : fold(xv(k, x));
+      const cmp = (a, b) => typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b), 'vi');
+      const xpass = (x, skip) => Object.keys(xf).every(k => k === skip || xf[k].has(xv(k, x)));
+      const SOL = k => k === 'date' ? ['↓ Mới nhất trước', '↑ Cũ nhất trước'] : k === 'amt' ? ['↓ Lớn → nhỏ', '↑ Nhỏ → lớn'] : k === 'exp' ? ['↓ Hạn xa nhất trước', '↑ Hạn gần nhất trước'] : ['↑ A → Z', '↓ Z → A'];
+      const SOD = k => ['date', 'amt', 'exp'].includes(k) ? [-1, 1] : [1, -1];
+      const hd = k => '<button type="button" class="bud-xb' + (xf[k] || (so && so.k === k) ? ' on' : '') + '" data-xc="' + k + '" title="Lọc / sắp xếp cột ' + XC[k] + '">' + (so && so.k === k ? (so.d < 0 ? '↓' : '↑') : '') + '▾</button>';
+      const popClose = () => { const p = box.querySelector('.bud-xp'); if (p) { p.remove(); return true; } return false; };
+      const popOpen = (k, btn) => {
+        popClose();
+        const base = cur.pre.filter(x => xpass(x, k));
+        const cnt = new Map();
+        base.forEach(x => { const v = xv(k, x); cnt.set(v, (cnt.get(v) || 0) + 1); });
+        (xf[k] ? [...xf[k]] : []).forEach(v => { if (!cnt.has(v)) cnt.set(v, 0); });
+        const first = new Map();
+        base.forEach(x => { const v = xv(k, x), sv = xs(k, x); if (!first.has(v) || cmp(sv, first.get(v)) < 0) first.set(v, sv); });
+        const vals = [...cnt.keys()].sort((a, b) => k === 'date' ? b.localeCompare(a) : ['amt', 'st', 'exp'].includes(k) ? cmp(first.has(a) ? first.get(a) : 0, first.has(b) ? first.get(b) : 0) : a.localeCompare(b, 'vi'));
+        const sel = new Set(xf[k] ? [...xf[k]] : vals);
+        const p = document.createElement('div');
+        p.className = 'bud-xp';
+        p.dataset.k = k;
+        const rb = btn.getBoundingClientRect(), rx = box.getBoundingClientRect();
+        p.style.cssText = 'top:' + (rb.bottom - rx.top + 4) + 'px;left:' + Math.max(8, Math.min(rb.left - rx.left - 8, rx.width - 278)) + 'px';
+        const sl = SOL(k), sd = SOD(k);
+        p.innerHTML = '<div class="bud-xs">' + [0, 1].map(i => '<label><input type="radio" name="budxs" value="' + sd[i] + '"' + (so && so.k === k && so.d === sd[i] ? ' checked' : '') + '> ' + sl[i] + '</label>').join('') + '<label><input type="radio" name="budxs" value="0"' + (!so || so.k !== k ? ' checked' : '') + '> Không sắp xếp theo cột này</label></div>'
+          + '<input class="f" data-xq placeholder="Tìm giá trị…"><label style="font-weight:600"><input type="checkbox" data-xall> (Chọn tất cả)</label><div class="bud-xl" data-xl></div>'
+          + '<div class="end" style="margin:0"><button type="button" class="bud-btn xs" data-xclr>Xoá lọc cột</button><button type="button" class="bud-btn xs pri" data-xok>OK</button></div>';
+        box.appendChild(p);
+        const lst = p.querySelector('[data-xl]'), al = p.querySelector('[data-xall]'), pq = p.querySelector('[data-xq]');
+        const shown = () => { const q = fold(pq.value.trim()); return vals.filter(v => !q || fold(xl(k, v)).includes(q)); };
+        const draw = () => {
+          const sh = shown();
+          lst.innerHTML = sh.map(v => '<label><input type="checkbox" data-xv="' + esc(v) + '"' + (sel.has(v) ? ' checked' : '') + '> <span style="flex:1;overflow:hidden;text-overflow:ellipsis">' + esc(xl(k, v)) + '</span><span class="bud-m">' + cnt.get(v) + '</span></label>').join('') || '<div class="bud-m" style="padding:4px">Không có giá trị</div>';
+          al.checked = sh.length > 0 && sh.every(v => sel.has(v));
+          al.indeterminate = !al.checked && sh.some(v => sel.has(v));
+        };
+        draw();
+        pq.addEventListener('input', draw);
+        al.addEventListener('change', () => { shown().forEach(v => { if (al.checked) sel.add(v); else sel.delete(v); }); draw(); });
+        lst.addEventListener('change', e => { const c = e.target.closest('[data-xv]'); if (!c) return; if (c.checked) sel.add(c.dataset.xv); else sel.delete(c.dataset.xv); draw(); });
+        p.querySelectorAll('[name="budxs"]').forEach(r => r.addEventListener('change', () => { const d = Number(r.value); so = d ? { k, d } : (so && so.k === k ? null : so); paint(); }));
+        p.querySelector('[data-xclr]').onclick = () => { delete xf[k]; paint(); };
+        p.querySelector('[data-xok]').onclick = () => { const ch = pq.value.trim() ? shown().filter(v => sel.has(v)) : vals.filter(v => sel.has(v)); if (ch.length === vals.length) delete xf[k]; else xf[k] = new Set(ch); paint(); };
+        pq.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); p.querySelector('[data-xok]').click(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); popClose(); } });
+        pq.focus();
+      };
+      const cur = { pre: [] };
       const wRow = () => wid ? websites.find(x => x.id === wid) : null;
       const o = ov('budListOv', 980, '');
       const box = o.querySelector('.bud-dlg');
@@ -1538,7 +1599,7 @@ tr.bud-can>td.r{text-decoration:line-through}
         compute();
         const ms = new Set(months());
         const toks = fold(qtxt).split(/\s+/).filter(Boolean);
-        const list = D.orders.filter(x => (all || ms.has(x.date.slice(0, 7)))
+        const pre0 = D.orders.filter(x => (all || ms.has(x.date.slice(0, 7)))
           && (!type || x.type === type)
           && (!stf || stOf(x) === stf)
           && (!tlOnly || (x.type === 'textlink' && ['soon', 'expired'].includes(tlState(x).k)))
@@ -1546,6 +1607,10 @@ tr.bud-can>td.r{text-decoration:line-through}
           && (!wid || (orderRow(x) || {}).id === wid)
           && toks.every(k => fold([x.code, x.ncc, x.note, x.stWhy, (x.acc || []).join(' '), orderWsText(x), (orderRow(x) || {}).brand, TN[x.type].n, x.seoOld ? 'seo cu' : ''].join(' ')).includes(k)))
           .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+        cur.pre = pre0;
+        const list = pre0.filter(x => xpass(x));
+        if (so) list.sort((a, b) => cmp(xs(so.k, a), xs(so.k, b)) * so.d || b.date.localeCompare(a.date) || b.id - a.id);
+        const nx = Object.keys(xf).length;
         const live = list.filter(x => !isCancel(x)), nCan = list.length - live.length;
         const sum = live.reduce((s, x) => s + (x.seoOld ? 0 : x.vnd), 0), nOld = live.filter(x => x.seoOld).length;
         const wr = wRow();
@@ -1554,10 +1619,11 @@ tr.bud-can>td.r{text-decoration:line-through}
           + '<label class="bud-s"><input type="checkbox" data-k="all"' + (all ? ' checked' : '') + '> mọi kỳ</label>'
           + '<label class="bud-s"><input type="checkbox" data-k="tl"' + (tlOnly ? ' checked' : '') + '> chỉ text link sắp / đã hết hạn</label>'
           + '<label class="bud-s"><input type="checkbox" data-k="nr"' + (noRow ? ' checked' : '') + '> chỉ đơn không khớp web</label>'
-          + (wr ? '<label class="bud-s"><input type="checkbox" data-k="wid" checked> chỉ web ' + esc(wr.brand || wr.url || '') + ' (' + esc(hn(wr.url || '')) + ')</label>' : '') + '</div>'
+          + (wr ? '<label class="bud-s"><input type="checkbox" data-k="wid" checked> chỉ web ' + esc(wr.brand || wr.url || '') + ' (' + esc(hn(wr.url || '')) + ')</label>' : '')
+          + (nx || so ? '<button type="button" class="bud-btn xs" data-xx title="Bỏ hết lọc / sắp xếp ở đầu cột">✕ Xoá lọc cột' + (nx ? ' (' + nx + ')' : '') + '</button>' : '') + '</div>'
           + '<div class="bud-chips">' + [['', 'Mọi loại']].concat(TYPES.map(x => [x.k, x.n])).map(x => '<button type="button" data-f="' + x[0] + '" class="' + (type === x[0] ? 'on' : '') + '">' + x[1] + '</button>').join('') + '</div>'
           + '<div class="bud-chips">' + [['', 'Mọi trạng thái']].concat(STS.map(x => [x.k, x.n])).map(x => '<button type="button" data-sf="' + x[0] + '" class="' + (stf === x[0] ? 'on' : '') + '">' + (x[0] ? '<i style="background:' + SN[x[0]].c + '"></i>' : '') + x[1] + ' · ' + D.orders.filter(o => (all || ms.has(o.date.slice(0, 7))) && (!x[0] || stOf(o) === x[0])).length + '</button>').join('') + '</div>'
-          + itemsTable(list.map(x => ({ kind: 'order', o: x, date: x.date })))
+          + itemsTable(list.map(x => ({ kind: 'order', o: x, date: x.date })), undefined, hd)
           + '<div class="end"><button class="bud-btn" data-x="close">Đóng</button><button class="bud-btn pri" data-x="new">＋ Tạo đơn</button></div>';
         const qi = box.querySelector('[data-k="q"]');
         qi.oninput = () => { qtxt = qi.value; const pos = qi.selectionStart; paint(); const n = box.querySelector('[data-k="q"]'); n.focus(); n.setSelectionRange(pos, pos); };
@@ -1568,7 +1634,13 @@ tr.bud-can>td.r{text-decoration:line-through}
         if (wk) wk.onchange = () => { wid = 0; paint(); };
       };
       paint();
+      box.style.position = 'relative';
       box.addEventListener('click', e => {
+        const xb = e.target.closest('[data-xc]');
+        if (xb) { const p = box.querySelector('.bud-xp'); if (p && p.dataset.k === xb.dataset.xc) popClose(); else popOpen(xb.dataset.xc, xb); return; }
+        if (e.target.closest('.bud-xp')) return;
+        if (popClose()) return;
+        if (e.target.closest('[data-xx]')) { xf = {}; so = null; paint(); return; }
         const fb = e.target.closest('[data-f]');
         if (fb) { type = fb.dataset.f; paint(); return; }
         const sb = e.target.closest('[data-sf]');
