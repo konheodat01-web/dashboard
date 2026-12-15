@@ -4730,7 +4730,31 @@ function wstColorizeDomainText(text) {
   return res;
 }
 
+function wst301HealOrder() {
+  const moved = [];
+  (siteTracking || []).forEach(s => {
+    const w = websites.find(x => x.id === s.wsId), cmds = s.redirectCommands || [];
+    if (!w || w.is301 || !w.url || !cmds.length) return;
+    const done = cmds.filter(c => c.status === 'Hoàn thành' && c.type !== 'merge' && c.destUrl);
+    const last = done[done.length - 1];
+    if (!last) return;
+    const root = wstNormalizeUrl(w.url), k = wst301Key(last.destUrl);
+    const kids = websites.filter(x => x && x.is301 && x.sourceUrl && wstNormalizeUrl(x.sourceUrl) === root);
+    const rec = kids.find(x => wst301Key(x.url) === k);
+    if (!rec || kids[kids.length - 1] === rec) return;
+    const before = new Set(cmds.slice(0, cmds.indexOf(last)).map(c => wst301Key(c.destUrl)));
+    if (!kids.slice(kids.indexOf(rec) + 1).every(x => before.has(wst301Key(x.url)))) return;
+    websites.splice(websites.indexOf(rec), 1);
+    websites.push(rec);
+    moved.push((w.brand || '') + ' → ' + wst301Host(rec.url));
+  });
+  if (!moved.length) return;
+  saveAppData();
+  toast('✓ Đã cập nhật URL 301 hiện tại: ' + moved.join(', '), '#27ae60', 6000);
+}
+
 function renderWsTrack(){
+  if (window._fbDataLoaded) wst301HealOrder();
   const tbody = document.getElementById('wstTbody');
   const thead = document.getElementById('wstThead');
   const empty = document.getElementById('wstEmpty');
@@ -17340,7 +17364,7 @@ function wstCompleteRedirect301(cmdId) {
       if (dup) {
         dup.is301 = true;
         dup.sourceUrl = parentWs.url;
-        if (takeOwner) { websites.splice(websites.indexOf(dup), 1); websites.push(dup); }
+        websites.splice(websites.indexOf(dup), 1); websites.push(dup);
         console.log('Automated 301 link linked to existing site:', destUrl);
       } else {
         const newSiteId = wsNextId++;
