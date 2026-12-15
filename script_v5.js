@@ -16797,8 +16797,10 @@ function wst301Ctx(cmdId, siteId) {
   if (!cmd || !cmd.destUrl) return null;
   const src = wst301HostOnly(wst301SrcOf(w, cmd, wst301SourceMap(site, w)));
   const dest = wst301HostOnly(cmd.destUrl);
-  const own = websites.find(x => x && x.url && x.account && x.password && wst301HostOnly(x.url) === dest);
-  const holder = own || websites.find(x => x && x.url && x.account && wst301HostOnly(x.url) === src) || w;
+  const chain = new Set(wst301Kids(w).map(x => x.id));
+  const live = x => !x.is301 || chain.has(x.id);
+  const own = websites.find(x => x && x.url && x.account && x.password && wst301HostOnly(x.url) === dest && live(x));
+  const holder = own || websites.find(x => x && x.url && x.account && wst301HostOnly(x.url) === src && live(x)) || w;
   const auth = { url: joinAdminUrl('https://' + dest, holder.admin || w.admin || 'wp-admin', true), user: holder.account || w.account || '', pass: holder.password || w.password || '', from: own ? dest : wst301HostOnly(holder.url || w.url) };
   return { siteId, site, w, cmd, src, dest, auth, brand: String(w.brand || '').trim(), merge: cmd.type === 'merge' };
 }
