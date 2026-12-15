@@ -12035,7 +12035,9 @@ function wsImport301Run(){
 
     if(dupCheck){
       // Nếu đã tồn tại nhưng chưa phải 301 -> cập nhật thành 301
-      if(!dupCheck.is301){
+      if(!dupCheck.is301 || !dupCheck.sourceUrl){
+        websites.splice(websites.indexOf(dupCheck), 1);
+        websites.push(dupCheck);
         dupCheck.is301 = true;
         dupCheck.sourceUrl = sourceDomain;
         dupCheck.c301At = Date.now();
