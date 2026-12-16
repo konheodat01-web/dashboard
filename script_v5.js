@@ -16723,6 +16723,33 @@ function wst301Kids(w) {
   }
   return out.sort((a, b) => a.id - b.id);
 }
+function wst301ChainHosts(w) {
+  if (!w) return [];
+  const site = getWstSite(w.id), kids = wst301Kids(w), cur = wstCurrent301Site(w);
+  const byKey = new Map(kids.map(k => [wst301Key(k.url), k]));
+  const out = [wst301Host(w.url)], seen = new Set([wst301Key(w.url)]);
+  const add = u => { const k = wst301Key(u); if (!byKey.has(k) || seen.has(k)) return; seen.add(k); out.push(wst301Host(byKey.get(k).url)); };
+  wst301Items(site, w).forEach(c => { if (c.type !== 'merge' && c.status === 'Hoàn thành' && c.destUrl) add(c.destUrl); });
+  kids.forEach(k => add(k.url));
+  if (cur && cur !== w) {
+    const i = out.findIndex(x => wst301Key(x) === wst301Key(cur.url));
+    if (i > 0) out.push(out.splice(i, 1)[0]);
+  }
+  return out;
+}
+
+function wst301CopyChain(btn) {
+  const list = wst301ChainHosts(websites.find(x => x.id === _wst301ActiveSiteId));
+  if (!list.length) return toast('⚠️ Không có chuỗi 301 để copy', '#d9822b');
+  const text = list.join('\n');
+  const done = () => {
+    if (btn) { const o = btn.textContent; btn.textContent = '✓ Đã copy'; setTimeout(() => { btn.textContent = o; }, 1500); }
+    toast('✓ Đã copy chuỗi ' + list.length + ' domain', '#27ae60', 2500);
+  };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, null, done));
+  else fallbackCopy(text, null, done);
+}
+
 function wst301Items(site, w) {
   const cmds = (site && site.redirectCommands) || [];
   if (!w) return cmds.slice();
