@@ -3183,8 +3183,7 @@ function wstRowRightContent(w, site){
 function wst301DoneRec(w) {
   if (!w || w.is301 || !w.url) return null;
   try {
-    const site = getWstSite(w.id), cmds = (site && site.redirectCommands) || [];
-    if (!cmds.some(c => c.status === 'Hoàn thành' && c.type !== 'merge' && c.destUrl)) return null;
+    const site = getWstSite(w.id);
     const done = wst301Items(site, w).filter(c => c.status === 'Hoàn thành' && c.destUrl);
     const last = done[done.length - 1];
     if (!last || last.type === 'merge') return null;
@@ -16851,7 +16850,7 @@ function wstRenderRedirect301Table() {
       '<td style="padding:10px;text-align:center;white-space:nowrap;">' +
         wst301Ic('wst301-view', 'rgba(31,111,235,0.15)', 'var(--t-accent)', 'rgba(31,111,235,0.45)', 'Xem lệnh — xem lại mẫu 301 của lệnh này (copy được)', 'wst301ViewCmd', cmd.id, '👁') +
         (String(cmd.id) === latestId ? wst301Ic('wst301-chk', 'rgba(137,87,229,0.18)', '#a371f7', 'rgba(163,113,247,0.55)', 'Check — nthieu Agent kiểm src đã 301 đúng đích chưa (time out / 404); tuỳ chọn sửa tiêu đề + H1 + Rank Math trang chủ và thêm GSC cho đích. Chỉ lệnh gần nhất mới check được', 'wst301OpenCheck', cmd.id, '🔍') : '') +
-        (cmd.derived ? '<span style="color:var(--t-fg-muted);display:inline-block;width:26px" title="Web 301 thêm ở Link quan trọng — sửa/xoá ở đó">—</span>' :
+        (cmd.derived ? wst301Ic('wst301-del', 'rgba(248,81,73,0.15)', 'var(--t-danger)', 'rgba(248,81,73,0.4)', 'Gỡ khỏi chuỗi — web 301 thêm ở Link quan trọng: bỏ khỏi chuỗi 301 của web này (bản ghi vẫn giữ, có ghi Lịch sử)', 'wst301RemoveDerived', cmd.id, '🗑') :
         (isRunning ? wst301Ic('wst301-ok', 'rgba(35,134,54,0.18)', '#3fb950', 'rgba(46,164,79,0.55)', 'Hoàn thành — 301 chạy được, ghi domain đích vào chuỗi 301 của web', 'wstCompleteRedirect301', cmd.id, '✔') +
           wst301Ic('wst301-fail', 'rgba(242,161,84,0.15)', '#f2a154', 'rgba(242,161,84,0.5)', cmd.type === 'merge' ? 'Fail — gộp không thành công: nhập lý do, rút lệnh gộp (không đụng Kho domain, site đích giữ nguyên)' : 'Fail — 301 không thành công: nhập lý do, domain đích về Kho domain (nhãn 301 Fail), không ghi vào chuỗi 301', cmd.type === 'merge' ? 'wst301MergeFail' : 'wstFailRedirect301', cmd.id, '⛔') : '') +
         wst301Ic('wst301-del', 'rgba(248,81,73,0.15)', 'var(--t-danger)', 'rgba(248,81,73,0.4)', 'Hủy lệnh — rút lệnh này khỏi chuỗi 301 (có ghi Lịch sử)', 'wstCancelRedirect301', cmd.id, '🗑')) +
@@ -17536,6 +17535,43 @@ function wst301Ic(cls, bg, color, bd, tip, fn, id, ic) {
   return '<button class="btn btn-sm ' + cls + '" style="background:' + bg + ' !important;color:' + color + ' !important;border:1px solid ' + bd + ' !important;margin:0 2px;width:28px;height:26px;padding:0 !important;font-size:13px;line-height:24px;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;" title="' + wst301Esc(tip) + '" aria-label="' + wst301Esc(tip.split(' — ')[0]) + '" onclick="' + fn + '(\'' + id + '\')">' + ic + '</button>';
 }
 
+function wst301CutRec(root, rec, reason, cmdId) {
+  const k = wst301Key(rec.url), up = rec.sourceUrl;
+  websites.forEach(x => { if (x !== rec && x.is301 && x.sourceUrl && wst301Key(x.sourceUrl) === k) x.sourceUrl = up; });
+  rec.cut301 = (rec.cut301 || []).concat({ from: root.url, brand: root.brand, at: Date.now(), reason, cmd: cmdId || '' });
+  rec.sourceUrl = '';
+}
+
+function wst301UnCut(root, cmdId) {
+  let n = 0;
+  websites.forEach(x => {
+    const e = x && !(x.is301 && x.sourceUrl) && x.cut301 && x.cut301[x.cut301.length - 1];
+    if (!e || e.root || !cmdId || String(e.cmd) !== String(cmdId) || wst301Key(e.from) !== wst301Key(root.url)) return;
+    x.cut301.pop();
+    if (!x.cut301.length) delete x.cut301;
+    x.is301 = true;
+    x.sourceUrl = root.url;
+    n++;
+  });
+  return n;
+}
+
+function wst301RemoveDerived(id) {
+  const root = websites.find(x => x.id === _wst301ActiveSiteId), site = getWstSite(_wst301ActiveSiteId);
+  if (!root || !site) return;
+  const rec = wst301Kids(root).find(x => 'ws' + x.id === String(id));
+  if (!rec) return;
+  const h = wst301Host(rec.url);
+  if (!confirm('Gỡ ' + h + ' khỏi chuỗi 301 của ' + wst301Host(root.url) + '?\nBản ghi web vẫn giữ, chỉ không còn trong chuỗi. Muốn quay lại: 🕘 Lịch sử → Khôi phục.')) return;
+  wst301Snap(site, root, 'Gỡ khỏi chuỗi 301 ' + h);
+  wst301CutRec(root, rec, 'Gỡ khỏi chuỗi 301', '');
+  saveWsTrack(root.id);
+  wstRenderRedirect301Table();
+  renderWsTrack();
+  if (typeof window.dhUsageReport === 'function') window.dhUsageReport(websites);
+  toast('✓ Đã gỡ ' + h + ' khỏi chuỗi — URL 301 hiện tại: ' + wst301Host((wstCurrent301Site(root) || root).url), '#e74c3c', 6000);
+}
+
 function wst301Merged(A) {
   return websites.filter(x => x && x.mergeInto && A && x.mergeInto.id === A.id).sort((a, b) => (a.mergeInto.at || 0) - (b.mergeInto.at || 0));
 }
@@ -18009,9 +18045,14 @@ function wstCancelRedirect301(cmdId) {
       ms = 6000;
       if (typeof window.dhUsageReport === 'function') window.dhUsageReport(websites);
     } else {
-      msg = '⚠️ Đã xóa lệnh khỏi danh sách nhưng KHÔNG hoàn tác được (không phải lệnh hoàn thành mới nhất). Muốn quay lại: 🕘 Lịch sử → Khôi phục về trước';
-      col = '#d9822b';
-      ms = 8000;
+      const R = websites.find(x => x.id === site.wsId), dk = wst301Key(cancelled.destUrl);
+      const rec = R && !site.redirectCommands.some(c => c.status === 'Hoàn thành' && c.type !== 'merge' && wst301Key(c.destUrl) === dk) ? wst301Kids(R).filter(x => wst301Key(x.url) === dk).pop() : null;
+      const back = R ? wst301UnCut(R, cancelled.id) : 0;
+      if (rec) wst301CutRec(R, rec, 'Hủy lệnh 301', cancelled.id);
+      const cur = R ? wst301Host((wstCurrent301Site(R) || R).url) : '';
+      msg = '✓ Đã hủy lệnh 301 tới ' + wst301Host(cancelled.destUrl) + (rec ? ' và gỡ khỏi chuỗi' : '') + (back ? ', trả lại ' + back + ' web lệnh này đã gỡ' : '') + (cur ? ' — URL 301 hiện tại: ' + cur : '');
+      ms = 6000;
+      if (typeof window.dhUsageReport === 'function') window.dhUsageReport(websites);
     }
   }
   saveWsTrack(_wst301ActiveSiteId);
