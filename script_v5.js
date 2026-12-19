@@ -3180,8 +3180,22 @@ function wstRowRightContent(w, site){
 // Bản ghi 301 HIỆN TẠI (child 301 mới nhất) = nguồn DUY NHẤT cho mọi thao tác nội dung.
 // Gốc chỉ để hiển thị tên dự án. Đọc LIVE từ mảng websites -> user đổi 301 thì tool theo ngay.
 // Nếu w chính là bản ghi 301 (is301) hoặc chưa có child -> dùng chính w.
+function wst301DoneRec(w) {
+  if (!w || w.is301 || !w.url) return null;
+  try {
+    const site = getWstSite(w.id), cmds = (site && site.redirectCommands) || [];
+    if (!cmds.some(c => c.status === 'Hoàn thành' && c.type !== 'merge' && c.destUrl)) return null;
+    const done = wst301Items(site, w).filter(c => c.status === 'Hoàn thành' && c.destUrl);
+    const last = done[done.length - 1];
+    if (!last || last.type === 'merge') return null;
+    const k = wst301Key(last.destUrl);
+    return wst301Kids(w).filter(x => wst301Key(x.url) === k).pop() || null;
+  } catch (e) { return null; }
+}
 function wstCurrent301Site(w){
   if (!w) return w;
+  const done = wst301DoneRec(w);
+  if (done) return done;
   let current = w;
   let visited = new Set();
   while (current && !visited.has(current.id)) {
@@ -4614,6 +4628,8 @@ function wstVerifiedBadge(w) {
 const wstRootHost = u => wstNormalizeUrl(String(u || '').replace(/\s*\(Không có 301\)\s*$/i, '').trim().split(/\s+/)[0]).replace(/^www\./, '').replace(/\/.*$/, '');
 // Web 301 mới nhất theo CHUỖI chuyển hướng (A -> B -> C trả C) — cùng cách bảng Theo dõi web hiển thị.
 function wstLatest301(w) {
+  const done = wst301DoneRec(w);
+  if (done) return done;
   let cur = w; const seen = new Set();
   while (cur && !seen.has(cur.id)) {
     seen.add(cur.id);
