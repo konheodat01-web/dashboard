@@ -4813,7 +4813,8 @@ function wst301HealOrder() {
     const rec = kids.find(x => wst301Key(x.url) === k);
     if (!rec || kids[kids.length - 1] === rec) return;
     const before = new Set(cmds.slice(0, cmds.indexOf(last)).map(c => wst301Key(c.destUrl)));
-    if (!kids.slice(kids.indexOf(rec) + 1).every(x => before.has(wst301Key(x.url)))) return;
+    const t = wst301CmdAt(last), later = new Set(cmds.slice(cmds.indexOf(last) + 1).map(c => wst301Key(c.destUrl)));
+    if (!kids.slice(kids.indexOf(rec) + 1).every(x => { const kk = wst301Key(x.url); return !later.has(kk) && (before.has(kk) || !(x.c301At > t)); })) return;
     websites.splice(websites.indexOf(rec), 1);
     websites.push(rec);
     moved.push((w.brand || '') + ' → ' + wst301Host(rec.url));
