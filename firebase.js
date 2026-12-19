@@ -37,6 +37,19 @@
         messagingSenderId: "280070531691",
         appId: "1:280070531691:web:e14ba94a34103a46e29f2e"
       }
+    },
+    s03: {
+      label: 'vuhao110699@gmail.com',
+      emails: ['vuhao110699@gmail.com'],
+      config: {
+        apiKey: "AIzaSyDxdc7n-qzrc7CopO9kVergHtmQ04rIVgw",
+        authDomain: "nthieucloud-s03.firebaseapp.com",
+        databaseURL: "https://nthieucloud-s03-default-rtdb.asia-southeast1.firebasedatabase.app",
+        projectId: "nthieucloud-s03",
+        storageBucket: "nthieucloud-s03.firebasestorage.app",
+        messagingSenderId: "234668082596",
+        appId: "1:234668082596:web:75ebf60d340cedafd02d31"
+      }
     }
   };
   const KEEP = ['dash-theme', 'nt_space', 'nt_space_data', 'sx_collapsed', 'tk_done_open', 'recur_done_open', 'it_done_open', 'wst_mode'];
